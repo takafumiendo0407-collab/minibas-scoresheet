@@ -208,7 +208,9 @@ table.events tr.sys td { color: #6b7280; background: #fafafa; }
 .rs4 td.qend { border-bottom: 3px solid #111; }
 .rs4 td.gend { border-bottom: 5px double #111; }
 .rs4 td.sc.gend span { display: inline-flex; width: 14px; height: 14px; border: 2px solid currentColor; border-radius: 50%; align-items: center; justify-content: center; }
-.rs4 td.void { background: linear-gradient(to top right, transparent calc(50% - .6px), #444 50%, transparent calc(50% + .6px)); }
+.rs-block { position: relative; }
+.rs-endlines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.rs-endlines line { stroke: #111; stroke-width: 1.2; }
 .rs4 th.shade { background: #ddd; }
 .rs4 td.sc.qend span { display: inline-flex; width: 14px; height: 14px; border: 2px solid currentColor; border-radius: 50%; align-items: center; justify-content: center; }
 .q-dark { color: #111; }

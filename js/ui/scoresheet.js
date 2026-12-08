@@ -59,6 +59,11 @@ function foulCells(game, list = [], hasPlayer = true) {
   });
 }
 
+// コーチのファウルの枠。コーチのファウルは記録しないので、試合が終わったらすべて未使用として横線
+function coachFoulCells(game) {
+  return Array.from({ length: 5 }, () => h('td', { class: 'foul' + (game.status === 'final' ? ' unused-1' : '') }));
+}
+
 // ランニングスコア
 function runningBlock(game, S, blocksMin) {
   const rs = runningScore(game);
@@ -76,27 +81,60 @@ function runningBlock(game, S, blocksMin) {
     for (const [q, n] of Object.entries(lastOfQ[t])) if (periodEnded(game, Number(q))) qEnds[t].add(n);
     if (final) qEnds[t].delete(s[t]);
   }
-  const endCls = (team, n) => (final && n === s[team] && n > 0 ? 'gend' : qEnds[team].has(n) ? 'qend' : final && n > s[team] ? 'void' : '');
-  const scoreCell = (team, n) => {
+  const endCls = (team, n) => (final && n === s[team] && n > 0 ? 'gend' : qEnds[team].has(n) ? 'qend' : '');
+  // 試合終了後：最終得点の次の行から、その列の一番下まで、2つの枠をまたぐ1本の斜線を引く（あとで drawEndLines が描く）
+  const voidMark = (team, n, side) => {
+    if (!final) return {};
+    const start = s[team] + 1;
+    const lastOfBlock = Math.ceil(start / ROWS) * ROWS;
+    if (side === 'left' && n === start) return { 'data-vs': team };
+    if (side === 'right' && n === lastOfBlock) return { 'data-ve': team };
+    return {};
+  };
+  const scoreCell = (team, n, side) => {
     const m = marks[team][n];
     const cls = ['sc', m ? qcls(m.q) : '', m && m.points >= 2 ? 'fg' : '', m && m.points === 1 ? 'ft' : '', endCls(team, n)].join(' ');
-    return h('td', { class: cls }, h('span', {}, n));
+    return h('td', { class: cls, ...voidMark(team, n, side) }, h('span', {}, n));
   };
-  const noCell = (team, n) => {
+  const noCell = (team, n, side) => {
     const m = marks[team][n];
     const cls = ['pn', m ? qcls(m.q) : '', m && m.points === 3 ? 'three' : '', endCls(team, n)].join(' ');
-    return h('td', { class: cls }, m && m.number != null ? h('span', {}, m.number) : '');
+    return h('td', { class: cls, ...voidMark(team, n, side) }, m && m.number != null ? h('span', {}, m.number) : '');
   };
   const A = S.A.team, B = S.B.team;
   return h('div', { class: 'os-running' },
     h('div', { class: 'lbl center' }, 'ランニング スコア', h('small', {}, '  RUNNING SCORE')),
     h('div', { class: 'rs-wrap', style: `grid-template-columns: repeat(${blocks}, 1fr)` },
-      Array.from({ length: blocks }, (_, b) => h('table', { class: 'rs4' },
+      Array.from({ length: blocks }, (_, b) => h('div', { class: 'rs-block' }, h('table', { class: 'rs4' },
         h('thead', {}, h('tr', {}, h('th', { colspan: 2 }, 'A'), h('th', { colspan: 2, class: 'shade' }, 'B'))),
         h('tbody', {}, Array.from({ length: ROWS }, (_, i) => {
           const n = b * ROWS + i + 1;
-          return h('tr', {}, noCell(A, n), scoreCell(A, n), scoreCell(B, n), noCell(B, n));
-        }))))));
+          return h('tr', {}, noCell(A, n, 'left'), scoreCell(A, n, 'right'), scoreCell(B, n, 'left'), noCell(B, n, 'right'));
+        })))))));
+}
+
+// 試合終了後の斜線を、ランニングスコアの列ごとに SVG で重ねる（位置は割合で持つので印刷でもずれない）
+function drawEndLines(sheet) {
+  const NS = 'http://www.w3.org/2000/svg';
+  for (const block of sheet.querySelectorAll('.rs-block')) {
+    const box = block.getBoundingClientRect();
+    if (!box.width || !box.height) continue;
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', 'rs-endlines');
+    for (const startCell of block.querySelectorAll('[data-vs]')) {
+      const endCell = block.querySelector(`[data-ve="${startCell.dataset.vs}"]`);
+      if (!endCell) continue;
+      const a = startCell.getBoundingClientRect(), b = endCell.getBoundingClientRect();
+      const line = document.createElementNS(NS, 'line');
+      const pct = (v, base, size) => (((v - base) / size) * 100).toFixed(3) + '%';
+      line.setAttribute('x1', pct(a.left, box.left, box.width));
+      line.setAttribute('y1', pct(a.top, box.top, box.height));
+      line.setAttribute('x2', pct(b.right, box.left, box.width));
+      line.setAttribute('y2', pct(b.bottom, box.top, box.height));
+      svg.append(line);
+    }
+    if (svg.childNodes.length) block.append(svg);
+  }
 }
 
 const winnerOf = (game, S) => {
@@ -136,7 +174,7 @@ function miniTeam(game, side, letter) {
   });
   const coachRow = (label, name) => h('tr', { class: 'coach' },
     h('td', { colspan: 1, class: 'clabel' }, label), [0, 1, 2].map(() => h('td', { class: 'lic' })),
-    h('td', { colspan: 6, class: 'pname' }, name || ''), Array.from({ length: 5 }, () => h('td', { class: 'foul' })));
+    h('td', { colspan: 6, class: 'pname' }, name || ''), coachFoulCells(game));
 
   return h('section', { class: 'ms-team' },
     h('table', { class: 'ms-team-head' }, h('tbody', {},
@@ -282,8 +320,8 @@ function generalTeam(game, side, letter) {
         h('th', { class: 'pno' }, 'No.'), h('th', { class: 'pin' }, 'Player', h('br'), 'in'),
         h('th', { colspan: 5 }, 'ファウル', h('small', {}, ' Fouls'), h('div', { class: 'foul-nums' }, [1, 2, 3, 4, 5].map(n => h('span', {}, n)))))),
       h('tbody', {}, rows,
-        h('tr', { class: 'coach' }, h('td', { colspan: 2 }, 'コーチ'), h('td', { colspan: 3, class: 'pname' }, side.coach || ''), Array.from({ length: 5 }, () => h('td', { class: 'foul' }))),
-        h('tr', { class: 'coach' }, h('td', { colspan: 2 }, 'A.コーチ'), h('td', { colspan: 3, class: 'pname' }, side.assistant || ''), Array.from({ length: 5 }, () => h('td', { class: 'foul' }))))));
+        h('tr', { class: 'coach' }, h('td', { colspan: 2 }, 'コーチ'), h('td', { colspan: 3, class: 'pname' }, side.coach || ''), coachFoulCells(game)),
+        h('tr', { class: 'coach' }, h('td', { colspan: 2 }, 'A.コーチ'), h('td', { colspan: 3, class: 'pname' }, side.assistant || ''), coachFoulCells(game)))));
 }
 
 function generalScore(game, S) {
@@ -364,4 +402,5 @@ export function renderScoresheet(root, params = {}) {
       h('div', { class: 'spacer' }),
       h('button', { class: 'btn primary', onclick: () => window.print() }, '印刷 / PDF')),
     format === 'mini' ? miniSheet(game, S) : generalSheet(game, S));
+  drawEndLines(root);
 }
