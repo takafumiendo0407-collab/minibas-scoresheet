@@ -1,62 +1,277 @@
-// スコアシート（JBA の公式スコアシートと同じ並び・書き方。A4 縦1枚。振り返り用で公式記録ではない）
-// 書き方：第1・3Q は黒、第2・4Q と延長は赤。2P は得点の数字に斜線、3P はさらに背番号を○で囲む、
-// フリースローは得点の数字に●。クォーターの最後の得点は○で囲み、下に太線。
+// スコアシート（A4 縦1枚。振り返り用で公式記録ではない）
+// ミニバス版（U12 のスコアシートの並び）と一般用（U15・U18 以上の並び）を切り替えられる。
+// 書き方は JBA の TO マニュアル ハンドブック（2026年版）に合わせる：
+//   色：第1・3Q は赤、第2・4Q と延長は濃色（黒）
+//   ランニングスコア：外側の枠に背番号。2点は点数に対角線、3点はさらに背番号を○、フリースローは点数に塗りつぶした丸。
+//   各Q・延長の終わり：最後の得点を太い○、点数と背番号の下に太線。試合終了：太い○と2本線、残りの欄に斜線。
+//   ファウル：記号（P/T/U/D）の右下にフリースローの本数。第2Q後に使った枠と未使用の枠の間に太線。試合後は未使用の枠に横線。
 import { h } from './dom.js';
 import { state, showScreen } from './app.js';
 import { quarterLabel, currentQuarter } from '../model.js';
-import { runningScore, quarterScores, score, teamFouls, participation, foulMarks, timeoutMarks } from '../stats.js';
+import {
+  runningScore, quarterScores, score, participation, quarterParticipation, foulMarks, disqualifiedAfter,
+  timeoutMarks, periodEnded,
+} from '../stats.js';
 
-const ROWS = 40;      // ランニングスコア1列の行数
-const BLOCKS = 4;     // 1〜160
-const PLAYER_ROWS = 18;
+const ROWS = 40; // ランニングスコア1列の行数
 
-const red = q => q === 2 || q >= 4; // 第2・4Q と延長は赤
+const red = q => q === 1 || q === 3; // 第1・3Q は赤、第2・4Q と延長は濃色
 const qcls = q => (red(q) ? 'q-red' : 'q-dark');
+const circled = ['①', '②', '③', '④'];
 
-function teamBlock(game, team, letter, teamName, coach, assistant) {
+// ユニホームの淡いほうがチームA（上側）、濃いほうがチームB（下側）
+function sides(game, ownName) {
+  const info = game.info || {};
+  const own = { team: 'own', name: ownName, coach: info.ownCoach, assistant: info.ownAssistant };
+  const opp = { team: 'opp', name: game.opponent || '相手', coach: info.oppCoach, assistant: info.oppAssistant };
+  const dark = info.darkColor || '';
+  return info.uniform === 'dark'
+    ? { A: { ...opp, color: '白' }, B: { ...own, color: dark } }
+    : { A: { ...own, color: '白' }, B: { ...opp, color: dark } };
+}
+
+// チームファウルの数（延長は第4Qに続けて数える）
+function teamFoulCount(game, team, q) {
+  return game.events.filter(e => e.type === 'PF' && e.team === team && (q < 4 ? e.q === q : e.q >= 4)).length;
+}
+
+// 個人ファウルの5つの枠
+function foulCells(game, list = [], hasPlayer = true) {
+  const gd = disqualifiedAfter(list);
+  const firstHalf = list.filter(f => f.q <= 2).length;
+  const half = periodEnded(game, 2) && hasPlayer ? firstHalf : -1;
+  const over = game.status === 'final' && hasPlayer;
+  return Array.from({ length: 5 }, (_, i) => {
+    const f = list[i];
+    const cls = ['foul'];
+    if (i === half) cls.push('half');
+    let body = '';
+    if (f) {
+      cls.push(qcls(f.q));
+      body = [f.type, f.ft ? h('sub', {}, f.ft) : null];
+    } else if (gd >= 0 && i === gd + 1) {
+      cls.push(qcls(list[gd].q));
+      body = 'GD';
+    } else if (over) {
+      cls.push('unused-1');
+    }
+    return h('td', { class: cls.join(' ') }, body);
+  });
+}
+
+// ランニングスコア
+function runningBlock(game, S, blocksMin) {
+  const rs = runningScore(game);
+  const blocks = Math.max(blocksMin, Math.ceil(Math.max(0, ...rs.map(r => r.total)) / ROWS));
+  const final = game.status === 'final';
+  const marks = { own: {}, opp: {} };
+  const lastOfQ = { own: {}, opp: {} };
+  for (const r of rs) {
+    marks[r.team][r.total] = r;
+    lastOfQ[r.team][r.q] = r.total;
+  }
+  const s = score(game);
+  const qEnds = { own: new Set(), opp: new Set() };
+  for (const t of ['own', 'opp']) {
+    for (const [q, n] of Object.entries(lastOfQ[t])) if (periodEnded(game, Number(q))) qEnds[t].add(n);
+    if (final) qEnds[t].delete(s[t]);
+  }
+  const endCls = (team, n) => (final && n === s[team] && n > 0 ? 'gend' : qEnds[team].has(n) ? 'qend' : final && n > s[team] ? 'void' : '');
+  const scoreCell = (team, n) => {
+    const m = marks[team][n];
+    const cls = ['sc', m ? qcls(m.q) : '', m && m.points >= 2 ? 'fg' : '', m && m.points === 1 ? 'ft' : '', endCls(team, n)].join(' ');
+    return h('td', { class: cls }, h('span', {}, n));
+  };
+  const noCell = (team, n) => {
+    const m = marks[team][n];
+    const cls = ['pn', m ? qcls(m.q) : '', m && m.points === 3 ? 'three' : '', endCls(team, n)].join(' ');
+    return h('td', { class: cls }, m && m.number != null ? h('span', {}, m.number) : '');
+  };
+  const A = S.A.team, B = S.B.team;
+  return h('div', { class: 'os-running' },
+    h('div', { class: 'lbl center' }, 'ランニング スコア', h('small', {}, '  RUNNING SCORE')),
+    h('div', { class: 'rs-wrap', style: `grid-template-columns: repeat(${blocks}, 1fr)` },
+      Array.from({ length: blocks }, (_, b) => h('table', { class: 'rs4' },
+        h('thead', {}, h('tr', {}, h('th', { colspan: 2 }, 'A'), h('th', { colspan: 2, class: 'shade' }, 'B'))),
+        h('tbody', {}, Array.from({ length: ROWS }, (_, i) => {
+          const n = b * ROWS + i + 1;
+          return h('tr', {}, noCell(A, n), scoreCell(A, n), scoreCell(B, n), noCell(B, n));
+        }))))));
+}
+
+const winnerOf = (game, S) => {
+  const s = score(game);
+  if (game.status !== 'final' || s.own === s.opp) return '';
+  return s[S.A.team] > s[S.B.team] ? S.A.name : S.B.name;
+};
+
+/* ---------------- ミニバス版 ---------------- */
+
+function miniTeam(game, side, letter) {
+  const team = side.team;
+  const players = [...game.players[team]].sort((a, b) => a.number - b.number);
+  const qp = quarterParticipation(game, team);
+  const fouls = foulMarks(game, team);
+  const to = timeoutMarks(game)[team];
+
+  // タイムアウト：各Qと延長に1回。取った枠に×、取らなかったQの枠には2本の横線
+  const toBox = q => {
+    const list = q === 5 ? to.filter(x => x >= 5) : to.filter(x => x === q);
+    if (list.length) return h('td', { class: 'to ' + qcls(list[0]) }, list.length > 1 ? `×${list.length}` : '×');
+    const ended = q === 5 ? game.status === 'final' : periodEnded(game, q);
+    return h('td', { class: 'to ' + (ended ? 'unused-h' : '') });
+  };
+
+  const nRows = Math.max(15, players.length);
+  const rows = Array.from({ length: nRows }, (_, i) => {
+    const p = players[i];
+    const marks = p ? qp[p.id] || {} : {};
+    return h('tr', {},
+      h('td', { class: 'idx' }, i + 1),
+      [0, 1, 2].map(() => h('td', { class: 'lic' })),
+      h('td', { class: 'pname' }, p ? p.name || '' : ''),
+      h('td', { class: 'pno' }, p ? p.number : ''),
+      [1, 2, 3, 4].map(q => h('td', { class: 'qp ' + (marks[q] ? qcls(q) : '') }, marks[q] === 'start' ? '／' : marks[q] === 'in' ? '＼' : '')),
+      foulCells(game, p ? fouls[p.id] : [], !!p));
+  });
+  const coachRow = (label, name) => h('tr', { class: 'coach' },
+    h('td', { colspan: 1, class: 'clabel' }, label), [0, 1, 2].map(() => h('td', { class: 'lic' })),
+    h('td', { colspan: 6, class: 'pname' }, name || ''), Array.from({ length: 5 }, () => h('td', { class: 'foul' })));
+
+  return h('section', { class: 'ms-team' },
+    h('table', { class: 'ms-team-head' }, h('tbody', {},
+      h('tr', {},
+        h('td', { rowspan: 2, class: 'tname' },
+          h('div', {}, `チーム${letter}：`, h('small', {}, ` Team ${letter}`)),
+          h('div', { class: 'tname-row' }, h('span', { class: 'os-team-name' }, side.name), h('span', { class: 'ucolor' }, `（${side.color || '　　'}）`))),
+        h('th', { colspan: 5 }, 'タイムアウト')),
+      h('tr', {}, ['①', '②', '③', '④', 'OT'].map(t => h('th', { class: 'to-h' }, t))),
+      h('tr', {}, h('td', { class: 'tname-pad' }), [1, 2, 3, 4, 5].map(toBox)))),
+    h('table', { class: 'os-players ms-players' },
+      h('thead', {},
+        h('tr', {},
+          h('th', { rowspan: 2, class: 'idx' }, 'No.'), h('th', { rowspan: 2, colspan: 3, class: 'lic-h' }, 'ライセンス', h('br'), 'No.'),
+          h('th', { rowspan: 2, class: 'pname-h' }, '選手氏名', h('br'), h('small', {}, 'Players')),
+          h('th', { rowspan: 2, class: 'pno' }, 'No.'),
+          h('th', { colspan: 4 }, '出 場 時 限'), h('th', { colspan: 5 }, 'フ ァ ウ ル')),
+        h('tr', {}, circled.map(c => h('th', { class: 'qp' }, c)), [1, 2, 3, 4, 5].map(n => h('th', { class: 'foul' }, n)))),
+      h('tbody', {}, rows, coachRow('コーチ：', side.coach), coachRow('A.コーチ：', side.assistant))));
+}
+
+// チームファウル：各Q 1〜4 の数字を×で消す。終わったQの使わなかった枠には2本の縦線
+function miniTeamFouls(game, team) {
+  const pair = (q1, q2) => {
+    const n1 = teamFoulCount(game, team, q1), n2 = teamFoulCount(game, team, q2);
+    const cell = (q, n, k) => {
+      const cls = k <= n ? 'x ' + qcls(q) : periodEnded(game, q) ? 'unused-v' : '';
+      return h('td', { class: 'tfc ' + cls }, k);
+    };
+    return h('table', { class: 'ms-tf-q' },
+      h('thead', {}, h('tr', {}, h('th', {}, `${q1}Q`), h('th', {}, `${q2}Q`))),
+      h('tbody', {}, [1, 2, 3, 4].map(k => h('tr', {}, cell(q1, n1, k), cell(q2, n2, k)))));
+  };
+  return h('div', { class: 'ms-tf' },
+    h('div', { class: 'ms-tf-title' }, 'チーム', h('br'), 'ファウル'),
+    pair(1, 2), pair(3, 4));
+}
+
+function miniScoreBox(game, S) {
+  const qs = quarterScores(game);
+  const s = score(game);
+  const A = S.A.team, B = S.B.team;
+  const final = game.status === 'final';
+  const line = q => (periodEnded(game, q) && qs[A][q - 1] != null ? `${qs[A][q - 1]} － ${qs[B][q - 1]}` : '－');
+  const otA = qs[A].slice(4).reduce((a, b) => a + b, 0), otB = qs[B].slice(4).reduce((a, b) => a + b, 0);
+  const hasOT = qs[A].length > 4;
+  return h('div', { class: 'ms-score' },
+    h('div', { class: 'ms-score-label' }, 'スコア', h('br'), h('small', {}, 'Score')),
+    h('div', { class: 'ms-score-team' }, h('div', {}, 'チームA'), h('div', { class: 'ms-final' }, final ? s[A] : '')),
+    h('div', { class: 'ms-score-lines' },
+      [1, 2, 3, 4].map(q => h('div', { class: qcls(q) }, line(q))),
+      h('div', { class: 'q-dark' }, hasOT && (final || periodEnded(game, qs[A].length)) ? `${otA} － ${otB}` : '－'),
+      h('div', { class: 'ot-label' }, '（延長）')),
+    h('div', { class: 'ms-score-team' }, h('div', {}, 'チームB'), h('div', { class: 'ms-final' }, final ? s[B] : '')));
+}
+
+function miniSheet(game, S) {
+  const info = game.info || {};
+  const umpires = [info.umpire1, info.umpire2].filter(Boolean).join('・');
+  const off = (label, value = '') => h('div', { class: 'ms-off' }, h('div', { class: 'ms-off-label' }, label), h('div', { class: 'ms-off-val' }, value));
+  return h('div', { class: 'os-sheet ms-sheet' },
+    h('div', { class: 'os-title' }, h('span', {}, 'MINI-BASKETBALL  SCORESHEET'), h('small', {}, '振り返り用（公式記録ではありません）')),
+    h('table', { class: 'ms-head' }, h('tbody', {},
+      h('tr', {},
+        h('th', { rowspan: 2, class: 'w-label' }, '大会名'), h('td', { rowspan: 2, class: 'val big' }, game.tournament || ''),
+        h('th', { class: 'w-label' }, '日付'), h('td', { class: 'val' }, game.date || ''),
+        h('th', { class: 'w-label' }, '時間'), h('td', { class: 'val' }, info.startTime || '')),
+      h('tr', {},
+        h('th', {}, '会場'), h('td', { class: 'val' }, game.venue || ''),
+        h('th', {}, 'Game', h('br'), 'No.'), h('td', { class: 'val' }, info.gameNo || '')))),
+    h('div', { class: 'ms-band' },
+      miniScoreBox(game, S),
+      h('div', { class: 'ms-offs' },
+        off('クルーチーフ', info.crewChief), off('アンパイア', umpires),
+        off('スコアラー'), off('タイマー'),
+        off('A・スコアラー'), off('ショットクロックオペレーター'))),
+    h('div', { class: 'ms-body' },
+      h('div', { class: 'ms-left' },
+        h('div', { class: 'ms-teamrow' }, miniTeam(game, S.A, 'A'), miniTeamFouls(game, S.A.team)),
+        h('div', { class: 'ms-teamrow' }, miniTeam(game, S.B, 'B'), miniTeamFouls(game, S.B.team))),
+      h('div', { class: 'ms-right' },
+        runningBlock(game, S, 3),
+        h('table', { class: 'ms-result' }, h('tbody', {},
+          h('tr', {}, h('th', {}, '勝利チーム'), h('td', {}, winnerOf(game, S))),
+          h('tr', {}, h('th', {}, '試合終了時間'), h('td', {})))))),
+    h('div', { class: 'os-foot' },
+      '書き方（U12 TOマニュアルに準拠）：第1・3Qは赤、第2・4Qと延長は黒。出場時限はQの最初から出た選手に／、途中から出た選手に＼。' +
+      'ファウルの右下の数字はフリースローの本数。タイムアウトは時計を記録しないため×で示します。相手チームの選手名は記録しません。'));
+}
+
+/* ---------------- 一般用 ---------------- */
+
+function generalTeam(game, side, letter) {
+  const team = side.team;
   const players = [...game.players[team]].sort((a, b) => a.number - b.number);
   const part = participation(game, team);
   const fouls = foulMarks(game, team);
   const to = timeoutMarks(game)[team];
 
-  // タイムアウト：前半2つ、後半3つ、オーバータイム3つ。枠にはクォーターを書く
-  const toBoxes = (list, n) => Array.from({ length: n }, (_, i) =>
-    h('span', { class: 'box ' + (list[i] ? qcls(list[i]) : '') }, list[i] ? quarterLabelShort(list[i]) : ''));
+  // タイムアウト：前半2つ、後半3つ、延長3つ。取った枠に×。使わなかった枠は2本の横線
+  const toBoxes = (list, n, ended) => Array.from({ length: n }, (_, i) =>
+    h('span', { class: 'box ' + (list[i] ? qcls(list[i]) : ended ? 'unused-h' : '') }, list[i] ? '×' : ''));
+  const final = game.status === 'final';
   const toFirst = to.filter(q => q <= 2), toSecond = to.filter(q => q === 3 || q === 4), toOT = to.filter(q => q >= 5);
 
-  // チームファウル：各クォーター 1〜4 の数字に×
+  // チームファウル：各Q 1〜4 の数字を×で消す。使わなかった枠には2本の横線
   const tf = q => {
-    const n = teamFouls(game, q)[team === 'own' ? 'own' : 'opp'];
+    const n = teamFoulCount(game, team, q);
     return h('span', { class: 'tf-q' },
-      h('span', { class: 'tf-label' }, ['①', '②', '③', '④'][q - 1]),
-      [1, 2, 3, 4].map(k => h('span', { class: 'box num ' + (k <= n ? 'x ' + qcls(q) : '') }, k)));
+      h('span', { class: 'tf-label' }, circled[q - 1]),
+      [1, 2, 3, 4].map(k => h('span', { class: 'box num ' + (k <= n ? 'x ' + qcls(q) : periodEnded(game, q) ? 'unused-h' : '') }, k)));
   };
 
-  const foulCells = list => Array.from({ length: 5 }, (_, i) => {
-    const f = list?.[i];
-    return h('td', { class: 'foul ' + (f ? qcls(f.q) : '') }, f ? f.type : '');
-  });
-
-  const rows = Array.from({ length: PLAYER_ROWS }, (_, i) => {
+  const rows = Array.from({ length: Math.max(18, players.length) }, (_, i) => {
     const p = players[i];
-    const mark = p ? part[p.id] : null;
+    const m = p ? part[p.id] : null;
+    // スターターは×に赤い○、途中から出た選手はそのQの色で×
+    const pin = !m ? '' : m.kind === 'starter' ? h('span', { class: 'starter' }, '×') : h('span', { class: qcls(m.q) }, '×');
     return h('tr', {},
       h('td', { class: 'idx' }, i + 1),
       h('td', { class: 'lic' }),
       h('td', { class: 'pname' }, p ? p.name || '' : ''),
       h('td', { class: 'pno' }, p ? p.number : ''),
-      h('td', { class: 'pin' }, mark === 'starter' ? h('span', { class: 'starter' }, '×') : mark === 'in' ? '×' : ''),
-      p ? foulCells(fouls[p.id]) : Array.from({ length: 5 }, () => h('td', { class: 'foul' })));
+      h('td', { class: 'pin' }, pin),
+      foulCells(game, p ? fouls[p.id] : [], !!p));
   });
 
   return h('section', { class: 'os-team' },
-    h('div', { class: 'os-team-head' }, h('b', {}, `チーム${letter}`), h('small', {}, `Team ${letter}`), h('span', { class: 'os-team-name' }, teamName)),
+    h('div', { class: 'os-team-head' }, h('b', {}, `チーム${letter}`), h('small', {}, `Team ${letter}`), h('span', { class: 'os-team-name' }, side.name)),
     h('div', { class: 'os-team-top' },
       h('div', { class: 'os-to' },
         h('div', { class: 'lbl' }, 'タイムアウト', h('small', {}, ' Time-outs')),
-        h('div', { class: 'to-row' }, toBoxes(toFirst, 2)),
-        h('div', { class: 'to-row' }, toBoxes(toSecond, 3)),
-        h('div', { class: 'to-row ot' }, h('small', {}, 'OT'), toBoxes(toOT, 3))),
+        h('div', { class: 'to-row' }, toBoxes(toFirst, 2, periodEnded(game, 2))),
+        h('div', { class: 'to-row' }, toBoxes(toSecond, 3, final)),
+        h('div', { class: 'to-row ot' }, h('small', {}, 'OT'), toBoxes(toOT, 3, final))),
       h('div', { class: 'os-tf' },
         h('div', { class: 'lbl' }, 'チームファウル', h('small', {}, ' Team fouls')),
         h('div', {}, h('small', {}, 'クォーター '), tf(1), tf(2)),
@@ -67,61 +282,22 @@ function teamBlock(game, team, letter, teamName, coach, assistant) {
         h('th', { class: 'pno' }, 'No.'), h('th', { class: 'pin' }, 'Player', h('br'), 'in'),
         h('th', { colspan: 5 }, 'ファウル', h('small', {}, ' Fouls'), h('div', { class: 'foul-nums' }, [1, 2, 3, 4, 5].map(n => h('span', {}, n)))))),
       h('tbody', {}, rows,
-        h('tr', { class: 'coach' }, h('td', { colspan: 2 }, 'コーチ'), h('td', { colspan: 3, class: 'pname' }, coach || ''), Array.from({ length: 5 }, () => h('td', { class: 'foul' }))),
-        h('tr', { class: 'coach' }, h('td', { colspan: 2 }, 'A.コーチ'), h('td', { colspan: 3, class: 'pname' }, assistant || ''), Array.from({ length: 5 }, () => h('td', { class: 'foul' }))))));
+        h('tr', { class: 'coach' }, h('td', { colspan: 2 }, 'コーチ'), h('td', { colspan: 3, class: 'pname' }, side.coach || ''), Array.from({ length: 5 }, () => h('td', { class: 'foul' }))),
+        h('tr', { class: 'coach' }, h('td', { colspan: 2 }, 'A.コーチ'), h('td', { colspan: 3, class: 'pname' }, side.assistant || ''), Array.from({ length: 5 }, () => h('td', { class: 'foul' }))))));
 }
 
-function quarterLabelShort(q) {
-  return q <= 4 ? `${q}Q` : `OT${q - 4}`;
-}
-
-function runningBlock(game) {
-  const rs = runningScore(game);
-  const max = Math.max(ROWS * BLOCKS, ...rs.map(r => r.total));
-  const blocks = Math.ceil(max / ROWS);
-  const marks = { own: {}, opp: {} };
-  const lastOfQ = { own: {}, opp: {} };
-  for (const r of rs) {
-    marks[r.team][r.total] = r;
-    lastOfQ[r.team][r.q] = r.total;
-  }
-  const qEnds = { own: new Set(Object.values(lastOfQ.own)), opp: new Set(Object.values(lastOfQ.opp)) };
-  // 試合中は、いま進んでいるクォーターの最後の得点にはまだ印を付けない
-  if (game.status === 'live') {
-    const q = currentQuarter(game);
-    for (const t of ['own', 'opp']) if (lastOfQ[t][q] != null) qEnds[t].delete(lastOfQ[t][q]);
-  }
-  const scoreCell = (team, n) => {
-    const m = marks[team][n];
-    const cls = ['sc', m ? qcls(m.q) : '', m && m.points >= 2 ? 'fg' : '', m && m.points === 1 ? 'ft' : '', qEnds[team].has(n) ? 'qend' : ''].join(' ');
-    return h('td', { class: cls }, h('span', {}, n));
-  };
-  const noCell = (team, n) => {
-    const m = marks[team][n];
-    // 3P は背番号を○で囲む。2点目・3点目の行は空ける
-    const cls = ['pn', m ? qcls(m.q) : '', m && m.points === 3 ? 'three' : '', qEnds[team].has(n) ? 'qend' : ''].join(' ');
-    return h('td', { class: cls }, m && m.number != null ? h('span', {}, m.number) : '');
-  };
-  return h('div', { class: 'os-running' },
-    h('div', { class: 'lbl center' }, 'ランニング スコア', h('small', {}, ' RUNNING SCORE')),
-    h('div', { class: 'rs-wrap' }, Array.from({ length: blocks }, (_, b) => h('table', { class: 'rs4' },
-      h('thead', {}, h('tr', {}, h('th', { colspan: 2 }, 'A'), h('th', { colspan: 2 }, 'B'))),
-      h('tbody', {}, Array.from({ length: ROWS }, (_, i) => {
-        const n = b * ROWS + i + 1;
-        return h('tr', {}, noCell('own', n), scoreCell('own', n), scoreCell('opp', n), noCell('opp', n));
-      }))))));
-}
-
-function scoreBlock(game, teamA, teamB) {
+function generalScore(game, S) {
   const qs = quarterScores(game);
   const s = score(game);
-  const live = game.status === 'live';
+  const A = S.A.team, B = S.B.team;
+  const final = game.status === 'final';
+  const v = (t, i) => (periodEnded(game, i + 1) ? qs[t][i] ?? '' : '');
   const qRow = (label, en, i) => h('tr', {},
     h('th', {}, label, h('br'), h('small', {}, en)),
-    h('td', { class: 'ab' }, 'A'), h('td', { class: 'val' }, qs.own[i] ?? ''),
-    h('td', { class: 'ab' }, 'B'), h('td', { class: 'val' }, qs.opp[i] ?? ''));
-  const ot = t => (qs[t].length > 4 ? qs[t].slice(4).reduce((a, b) => a + b, 0) : '');
-  const winner = live || s.own === s.opp ? '' : s.own > s.opp ? teamA : teamB;
+    h('td', { class: 'ab' }, 'A'), h('td', { class: 'val ' + qcls(i + 1) }, v(A, i)),
+    h('td', { class: 'ab' }, 'B'), h('td', { class: 'val ' + qcls(i + 1) }, v(B, i)));
+  // 延長は何回でも合計。延長が無かったときは斜線
+  const ot = t => (qs[t].length > 4 ? qs[t].slice(4).reduce((a, b) => a + b, 0) : final ? '／' : '');
   return h('div', { class: 'os-score' },
     h('table', {},
       h('tbody', {},
@@ -129,28 +305,51 @@ function scoreBlock(game, teamA, teamB) {
         qRow('第1クォーター', 'Quarter 1', 0), qRow('第2クォーター', 'Quarter 2', 1),
         qRow('第3クォーター', 'Quarter 3', 2), qRow('第4クォーター', 'Quarter 4', 3),
         h('tr', {}, h('th', {}, 'オーバータイム', h('br'), h('small', {}, 'Overtimes')),
-          h('td', { class: 'ab' }, 'A'), h('td', { class: 'val' }, ot('own')), h('td', { class: 'ab' }, 'B'), h('td', { class: 'val' }, ot('opp'))),
+          h('td', { class: 'ab' }, 'A'), h('td', { class: 'val' }, ot(A)), h('td', { class: 'ab' }, 'B'), h('td', { class: 'val' }, ot(B))),
         h('tr', { class: 'final' }, h('th', { colspan: 2 }, '最終スコア', h('br'), h('small', {}, 'Final Score')),
-          h('td', { class: 'ab' }, 'A'), h('td', { class: 'val' }, live ? '' : s.own), h('td', { class: 'ab' }, 'B'), h('td', { class: 'val' }, live ? '' : s.opp)),
-        h('tr', {}, h('th', { colspan: 2 }, '勝者チーム', h('br'), h('small', {}, 'Name of Winning Team')), h('td', { colspan: 4 }, winner)),
+          h('td', { class: 'ab' }, 'A'), h('td', { class: 'val' }, final ? s[A] : ''), h('td', { class: 'ab' }, 'B'), h('td', { class: 'val' }, final ? s[B] : '')),
+        h('tr', {}, h('th', { colspan: 2 }, '勝者チーム', h('br'), h('small', {}, 'Name of Winning Team')), h('td', { colspan: 4 }, winnerOf(game, S))),
         h('tr', {}, h('th', { colspan: 2 }, '試合終了時間', h('br'), h('small', {}, 'Game ended at (hh:mm)')), h('td', { colspan: 4 })))));
 }
 
-function officialsBlock(info) {
+function generalSheet(game, S) {
+  const info = game.info || {};
+  const field = (label, en, value = '') => h('div', { class: 'hf' }, h('span', { class: 'hf-label' }, label, h('small', {}, en)), h('span', { class: 'hf-val' }, value));
   const line = (label, en, value = '') => h('div', { class: 'off-line' }, h('span', { class: 'off-label' }, label, h('small', {}, ' ' + en)), h('span', { class: 'off-val' }, value));
-  return h('div', { class: 'os-officials' },
-    line('スコアラー', 'Scorer'), line('A.スコアラー', 'A.Scorer'), line('タイマー', 'Timer'), line('ショットクロックオペレーター', 'S.C.Operator'),
-    line('クルーチーフ', 'Crew Chief', info.crewChief), line('1st アンパイア', 'Umpire 1', info.umpire1), line('2nd アンパイア', 'Umpire 2', info.umpire2));
+  return h('div', { class: 'os-sheet' },
+    h('div', { class: 'os-title' }, h('span', {}, 'SCORESHEET'), h('small', {}, '振り返り用（公式記録ではありません）')),
+    h('div', { class: 'os-teams' }, field('チームA：', 'Team A', S.A.name), field('チームB：', 'Team B', S.B.name)),
+    h('div', { class: 'os-head' },
+      field('大会名', 'Competition', game.tournament), field('日付', 'Date', game.date), field('時間', 'Time', info.startTime),
+      field('クルーチーフ', 'Crew Chief', info.crewChief),
+      field('Game No.', '', info.gameNo), field('場所', 'Place', game.venue),
+      field('1st アンパイア', 'Umpire 1', info.umpire1), field('2nd アンパイア', 'Umpire 2', info.umpire2)),
+    h('div', { class: 'os-body' },
+      h('div', { class: 'os-left' },
+        generalTeam(game, S.A, 'A'),
+        generalTeam(game, S.B, 'B'),
+        h('div', { class: 'os-officials' },
+          line('スコアラー', 'Scorer'), line('A.スコアラー', 'A.Scorer'), line('タイマー', 'Timer'), line('ショットクロックオペレーター', 'S.C.Operator'),
+          line('クルーチーフ', 'Crew Chief', info.crewChief), line('1st アンパイア', 'Umpire 1', info.umpire1), line('2nd アンパイア', 'Umpire 2', info.umpire2))),
+      h('div', { class: 'os-right' }, runningBlock(game, S, 4), generalScore(game, S))),
+    h('div', { class: 'os-foot' },
+      '書き方（U15・U18 TOマニュアルに準拠）：第1・3Qは赤、第2・4Qと延長は黒。スターターは×に赤い○、途中から出た選手はそのQの色で×。' +
+      'ファウルの右下の数字はフリースローの本数。タイムアウトは時計を記録しないため×で示します。相手チームの選手名は記録しません。'));
 }
+
+/* ---------------- 画面 ---------------- */
 
 export function renderScoresheet(root, params = {}) {
   const game = state.game;
   if (!game) return showScreen('home');
+  const settings = state.store.getSettings();
+  const format = settings.sheetFormat === 'general' ? 'general' : 'mini';
+  const S = sides(game, settings.teamName || '自チーム');
+  const setFormat = f => {
+    state.store.saveSettings({ ...state.store.getSettings(), sheetFormat: f });
+    showScreen('scoresheet', params);
+  };
   const fromGame = params.from === 'game';
-  const info = game.info || {};
-  const teamA = state.store.getSettings().teamName || '自チーム';
-  const teamB = game.opponent || '相手';
-  const field = (label, en, value = '') => h('div', { class: 'hf' }, h('span', { class: 'hf-label' }, label, h('small', {}, en)), h('span', { class: 'hf-val' }, value));
 
   root.append(
     h('header', { class: 'topbar no-print' },
@@ -158,23 +357,11 @@ export function renderScoresheet(root, params = {}) {
         ? h('button', { class: 'btn primary', onclick: () => showScreen('game') }, '← 試合の入力に戻る')
         : h('button', { class: 'btn', onclick: () => showScreen('review') }, '← 振り返りへ'),
       h('h1', {}, 'スコアシート'),
+      h('div', { class: 'seg' },
+        h('button', { class: 'btn' + (format === 'mini' ? ' primary' : ''), onclick: () => setFormat('mini') }, 'ミニバス'),
+        h('button', { class: 'btn' + (format === 'general' ? ' primary' : ''), onclick: () => setFormat('general') }, '一般')),
       game.status === 'live' ? h('b', { class: 'ss-live' }, `試合中：${quarterLabel(currentQuarter(game))}の途中まで`) : null,
       h('div', { class: 'spacer' }),
-      h('span', { class: 'muted' }, '印刷画面の共有ボタンから PDF にできます'),
       h('button', { class: 'btn primary', onclick: () => window.print() }, '印刷 / PDF')),
-    h('div', { class: 'os-sheet' },
-      h('div', { class: 'os-title' }, h('span', {}, 'SCORESHEET'), h('small', {}, '振り返り用（公式記録ではありません）')),
-      h('div', { class: 'os-teams' }, field('チームA：', 'Team A', teamA), field('チームB：', 'Team B', teamB)),
-      h('div', { class: 'os-head' },
-        field('大会名', 'Competition', game.tournament), field('日付', 'Date', game.date), field('時間', 'Time', info.startTime),
-        field('クルーチーフ', 'Crew Chief', info.crewChief),
-        field('Game No.', '', info.gameNo), field('場所', 'Place', game.venue),
-        field('1st アンパイア', 'Umpire 1', info.umpire1), field('2nd アンパイア', 'Umpire 2', info.umpire2)),
-      h('div', { class: 'os-body' },
-        h('div', { class: 'os-left' },
-          teamBlock(game, 'own', 'A', teamA, info.ownCoach, info.ownAssistant),
-          teamBlock(game, 'opp', 'B', teamB, info.oppCoach, info.oppAssistant),
-          officialsBlock(info)),
-        h('div', { class: 'os-right' }, runningBlock(game), scoreBlock(game, teamA, teamB))),
-      h('div', { class: 'os-foot' }, '書き方：第1・3Qは黒、第2・4Qと延長は赤。2Pは斜線、3Pは背番号を○、フリースローは●、クォーターの最後の得点は○と太線。スターターは ⓧ。相手チームの選手名は記録しません。')));
+    format === 'mini' ? miniSheet(game, S) : generalSheet(game, S));
 }

@@ -51,7 +51,7 @@ table.list .num-input { width: 90px; }
 details.more-info { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin-top: 12px; }
 details.more-info summary { font-size: 15px; cursor: pointer; min-height: 32px; }
 .field span, .field-label { font-size: 14px; color: #4b5563; }
-.field input { min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.field input, .field select { min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .chip { display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: #fff; border: 1px solid var(--line); border-radius: 20px; min-height: 44px; }
 .chip input { width: 22px; height: 22px; }
@@ -186,7 +186,7 @@ table.events tr.sys td { color: #6b7280; background: #fafafa; }
 .os-players .pin { width: 22px; }
 .os-players td.foul { width: 15px; font-weight: bold; font-family: Arial, sans-serif; }
 .foul-nums { display: flex; justify-content: space-around; font-size: 7px; }
-.starter { display: inline-flex; width: 12px; height: 12px; border: 1px solid #222; border-radius: 50%; align-items: center; justify-content: center; }
+.starter { display: inline-flex; width: 12px; height: 12px; border: 1.3px solid var(--red); border-radius: 50%; align-items: center; justify-content: center; }
 .os-players tr.coach td { text-align: left; }
 .os-officials { padding: 4px 6px; display: grid; gap: 2px; }
 .off-line { display: flex; gap: 4px; border-bottom: 1px solid #999; min-height: 15px; align-items: flex-end; }
@@ -202,10 +202,15 @@ table.events tr.sys td { color: #6b7280; background: #fafafa; }
 .rs4 td.sc.fg span, .rs4 td.sc.ft span, .rs4 td.pn span { position: relative; z-index: 1; }
 .rs4 td.sc.fg, .rs4 td.sc.ft { color: currentColor; font-weight: bold; }
 .rs4 td.sc.fg::after { content: ''; position: absolute; left: 15%; right: 15%; top: 50%; border-top: 1.5px solid currentColor; transform: rotate(-55deg); }
-.rs4 td.sc.ft::after { content: ''; position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: currentColor; opacity: .35; }
+.rs4 td.sc.ft::after { content: ''; position: absolute; left: 50%; top: 50%; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; background: currentColor; }
+.rs4 td.sc.ft span { color: #fff; font-size: 7.5px; }
 .rs4 td.pn.three span { display: inline-flex; min-width: 13px; height: 13px; padding: 0 1px; border: 1.3px solid currentColor; border-radius: 50%; align-items: center; justify-content: center; }
-.rs4 td.qend { border-bottom: 3px solid currentColor; }
-.rs4 td.sc.qend span { display: inline-flex; width: 14px; height: 14px; border: 1.3px solid currentColor; border-radius: 50%; align-items: center; justify-content: center; }
+.rs4 td.qend { border-bottom: 3px solid #111; }
+.rs4 td.gend { border-bottom: 5px double #111; }
+.rs4 td.sc.gend span { display: inline-flex; width: 14px; height: 14px; border: 2px solid currentColor; border-radius: 50%; align-items: center; justify-content: center; }
+.rs4 td.void { background: linear-gradient(to top right, transparent calc(50% - .6px), #444 50%, transparent calc(50% + .6px)); }
+.rs4 th.shade { background: #ddd; }
+.rs4 td.sc.qend span { display: inline-flex; width: 14px; height: 14px; border: 2px solid currentColor; border-radius: 50%; align-items: center; justify-content: center; }
 .q-dark { color: #111; }
 .q-red { color: var(--red); }
 .os-score { padding: 3px; }
@@ -216,6 +221,70 @@ table.events tr.sys td { color: #6b7280; background: #fafafa; }
 .os-score td.val { width: 52px; border-left: none; font-size: 12px; font-weight: bold; font-family: Arial, sans-serif; }
 .os-score tr.final td.val { font-size: 15px; }
 .os-foot { margin-top: 4px; font-size: 8px; color: #444; font-family: -apple-system, "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif; }
+
+/* 規則どおりの線：使わなかった枠の横線・縦線、第2Q後の太線、フリースローの本数 */
+.os-sheet .unused-1 { background: linear-gradient(to bottom, transparent calc(50% - .6px), #111 calc(50% - .6px), #111 calc(50% + .6px), transparent calc(50% + .6px)); }
+.os-sheet .unused-h { background: linear-gradient(to bottom, transparent 38%, #111 38%, #111 44%, transparent 44%, transparent 56%, #111 56%, #111 62%, transparent 62%); }
+.os-sheet .unused-v { background: linear-gradient(to right, transparent 38%, #111 38%, #111 44%, transparent 44%, transparent 56%, #111 56%, #111 62%, transparent 62%); }
+.os-sheet td.foul.half { border-left: 2.5px solid #111; }
+.os-sheet td.foul sub { font-size: 6.5px; vertical-align: -2px; }
+.seg { display: inline-flex; gap: 0; }
+.seg .btn { border-radius: 0; }
+.seg .btn:first-child { border-radius: 10px 0 0 10px; }
+.seg .btn:last-child { border-radius: 0 10px 10px 0; }
+
+/* ミニバス版 */
+.ms-sheet { font-size: 10px; }
+.ms-head { width: 100%; margin-bottom: 0; }
+.ms-head th { width: 46px; font-size: 10px; background: #fff; }
+.ms-head th.w-label { width: 46px; }
+.ms-head td.val { text-align: left; padding: 2px 6px; height: 18px; font-size: 11px; font-family: -apple-system, "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif; }
+.ms-head td.big { width: 40%; font-size: 12px; }
+.ms-band { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid #222; border-top: none; margin-bottom: 8px; }
+.ms-score { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-right: 1px solid #222; }
+.ms-score-label { width: 34px; }
+.ms-score-team { text-align: center; }
+.ms-final { width: 52px; height: 46px; border: 1px solid #222; margin-top: 2px; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: bold; font-family: Arial, sans-serif; }
+.ms-score-lines { flex: 1; text-align: center; border-left: 1.5px solid #222; border-right: 1.5px solid #222; border-radius: 10px; padding: 1px 0; font-family: Arial, sans-serif; font-size: 11px; line-height: 1.35; font-weight: bold; }
+.ms-score-lines .ot-label { font-weight: normal; font-size: 8px; color: #444; }
+.ms-offs { display: grid; grid-template-columns: 1fr 1fr; }
+.ms-off { border-bottom: 1px solid #222; padding: 1px 4px; min-height: 26px; }
+.ms-off:nth-child(odd) { border-right: 1px solid #222; }
+.ms-off:nth-last-child(-n+2) { border-bottom: none; }
+.ms-off-label { font-size: 7.5px; }
+.ms-off-val { font-size: 11px; padding-left: 6px; font-family: -apple-system, "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif; }
+.ms-body { display: grid; grid-template-columns: 1fr 39%; gap: 10px; }
+.ms-teamrow { display: flex; gap: 6px; align-items: flex-start; }
+.ms-teamrow + .ms-teamrow { margin-top: 10px; }
+.ms-team { flex: 1; }
+.ms-team-head { width: 100%; }
+.ms-team-head td.tname { text-align: left; vertical-align: top; padding: 2px 6px; border-bottom: none; }
+.ms-team-head td.tname-pad { border-top: none; }
+.ms-team-head .tname-row { display: flex; justify-content: space-between; align-items: center; margin-top: 2px; }
+.ms-team-head .ucolor { font-size: 15px; }
+.ms-team-head th { font-size: 9px; height: 13px; }
+.ms-team-head th.to-h, .ms-team-head td.to { width: 17px; }
+.ms-team-head td.to { height: 15px; font-weight: bold; font-family: Arial, sans-serif; }
+.ms-players { border-top: none; }
+.ms-players th { font-size: 8.5px; height: 14px; }
+.ms-players th.pname-h { line-height: 1.1; }
+.ms-players td { height: 15px; }
+.ms-players td.lic { width: 10px; }
+.ms-players th.lic-h { font-size: 7px; line-height: 1.15; }
+.ms-players th.qp, .ms-players td.qp { width: 15px; font-weight: bold; font-family: Arial, sans-serif; }
+.ms-players td.foul, .ms-players th.foul { width: 17px; }
+.ms-players tr.coach td.clabel { white-space: nowrap; font-size: 8.5px; text-align: left; }
+.ms-tf { width: 46px; margin-top: 36px; }
+.ms-tf-title { border: 1px solid #222; text-align: center; font-size: 8px; padding: 2px 0; margin-bottom: 8px; }
+.ms-tf-q { width: 100%; margin-bottom: 8px; }
+.ms-tf-q th { font-size: 8.5px; height: 15px; }
+.ms-tf-q td.tfc { height: 15px; font-size: 9px; font-family: Arial, sans-serif; position: relative; }
+.ms-tf-q td.tfc.x::after { content: '×'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 15px; line-height: 1; color: currentColor; }
+.ms-right .os-running { border: 1px solid #222; border-bottom: none; }
+.ms-right .rs4 td { height: 15.5px; }
+.ms-result { width: 100%; margin-top: 10px; }
+.ms-result th { width: 80px; text-align: left; padding: 3px 6px; }
+.ms-result td { height: 20px; font-family: -apple-system, "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif; font-size: 11px; }
 
 @media print {
   @page { size: A4 portrait; margin: 6mm; }

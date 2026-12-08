@@ -135,7 +135,8 @@ export function renderNewGame(root) {
   // スコアシート用の任意の欄。自チームのコーチは前の試合の値を引き継ぐ
   const last = store.listGames()[0]?.info || {};
   const info = { gameNo: '', startTime: '', crewChief: '', umpire1: '', umpire2: '',
-    ownCoach: last.ownCoach || '', ownAssistant: last.ownAssistant || '', oppCoach: '', oppAssistant: '' };
+    ownCoach: last.ownCoach || '', ownAssistant: last.ownAssistant || '', oppCoach: '', oppAssistant: '',
+    uniform: 'light', darkColor: '青' };
   const infoField = (label, key, attrs = {}) => h('label', { class: 'field' }, h('span', {}, label),
     h('input', { type: 'text', value: info[key], oninput: e => { info[key] = e.target.value.trim(); }, ...attrs }));
   const preview = h('span', { class: 'muted' });
@@ -171,7 +172,15 @@ export function renderNewGame(root) {
         text('会場（任意）', 'venue'),
         text('相手チーム名', 'opponent'),
         text('相手の背番号（例：4-18 や 4,5,7）', 'oppText', { inputmode: 'numeric' }),
-        preview),
+        preview,
+        // ユニホームの淡いほうがスコアシートのチームA（上側）、濃いほうがチームB（下側）
+        h('label', { class: 'field' }, h('span', {}, '自チームのユニホーム'),
+          h('select', { onchange: e => { info.uniform = e.target.value; } },
+            h('option', { value: 'light', selected: info.uniform === 'light' }, '淡（白）… スコアシートの上側（チームA）'),
+            h('option', { value: 'dark', selected: info.uniform === 'dark' }, '濃 … スコアシートの下側（チームB）'))),
+        h('label', { class: 'field' }, h('span', {}, '濃いほうのユニホームの色'),
+          h('select', { onchange: e => { info.darkColor = e.target.value; } },
+            ['青', '赤', ''].map(c => h('option', { value: c, selected: info.darkColor === c }, c || '書かない'))))),
       h('div', {},
         h('span', { class: 'field-label' }, '自チームの出場選手'),
         h('div', { class: 'chips' }, roster.map(p => h('label', { class: 'chip' },

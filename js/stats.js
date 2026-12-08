@@ -94,30 +94,75 @@ export function pct(made, att) {
   return att ? Math.round((made / att) * 100) + '%' : '-';
 }
 
-// 出場の印：第1Q開始時の5人は 'starter'（ⓧ）、途中から出た選手は 'in'（×）
+// 出場の印（一般用の Player in 欄）：第1Q開始時の5人は starter（○付きの×）、
+// 途中から出た選手は in（最初に出たクォーターの色の×）
 export function participation(game, team) {
   const out = {};
   let firstLineup = true;
   for (const e of game.events) {
     if (e.team !== team) continue;
     if (e.type === 'LINEUP') {
-      for (const id of e.players) if (!out[id]) out[id] = firstLineup ? 'starter' : 'in';
+      for (const id of e.players) if (!out[id]) out[id] = { kind: firstLineup ? 'starter' : 'in', q: e.q };
       firstLineup = false;
     } else if (e.type === 'SUB' && !out[e.inId]) {
-      out[e.inId] = 'in';
+      out[e.inId] = { kind: 'in', q: e.q };
     }
   }
   return out;
 }
 
-// 選手ごとのファウルの記号（種類が無ければ P）とクォーター
-export function foulMarks(game, team) {
+// ミニバスの出場時限：クォーターの最初から出た選手は start（／）、途中から出た選手は in（＼）
+export function quarterParticipation(game, team) {
   const out = {};
   for (const e of game.events) {
-    if (e.type !== 'PF' || e.team !== team) continue;
-    (out[e.playerId] ||= []).push({ q: e.q, type: e.foulType || 'P' });
+    if (e.team !== team) continue;
+    if (e.type === 'LINEUP') for (const id of e.players) (out[id] ||= {})[e.q] = 'start';
+    else if (e.type === 'SUB') {
+      const m = (out[e.inId] ||= {});
+      if (!m[e.q]) m[e.q] = 'in';
+    }
   }
   return out;
+}
+
+// ファウルのあとに相手が打ったフリースローの本数（交代・タイムアウトと、バスケットカウントの得点は飛ばす）
+function freeThrowsAfter(game, i) {
+  const team = game.events[i].team;
+  let n = 0;
+  for (let k = i + 1; k < game.events.length; k++) {
+    const e = game.events[k];
+    if (e.type === 'SUB' || e.type === 'TIMEOUT') continue;
+    if (e.team !== team && (e.type === 'FTM' || e.type === 'FTX')) { n++; continue; }
+    if (n === 0 && e.team !== team && (e.type === 'P2M' || e.type === 'P3M')) continue;
+    break;
+  }
+  return n;
+}
+
+// 選手ごとのファウルの記号（種類が無ければ P）、クォーター、フリースローの本数
+export function foulMarks(game, team) {
+  const out = {};
+  game.events.forEach((e, i) => {
+    if (e.type !== 'PF' || e.team !== team) return;
+    (out[e.playerId] ||= []).push({ q: e.q, type: e.foulType || 'P', ft: freeThrowsAfter(game, i) });
+  });
+  return out;
+}
+
+// 失格・退場（GD）になったファウルの位置。T 2個、U 2個、T と U 1個ずつのいずれか。なければ -1
+export function disqualifiedAfter(list) {
+  let t = 0, u = 0;
+  for (let i = 0; i < list.length; i++) {
+    if (list[i].type === 'T') t++;
+    if (list[i].type === 'U') u++;
+    if (t >= 2 || u >= 2 || (t >= 1 && u >= 1)) return i;
+  }
+  return -1;
+}
+
+// そのクォーター（延長）が終わっているか
+export function periodEnded(game, q) {
+  return game.status === 'final' || game.events.some(e => e.type === 'QEND' && e.q === q);
 }
 
 // タイムアウトを取ったクォーター（順番どおり）
