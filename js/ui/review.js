@@ -1,0 +1,111 @@
+// 試合後の振り返り画面と記録の修正
+import { h, toast, ask } from './dom.js';
+import { state, showScreen, setGame } from './app.js';
+import { PLAY_TYPES, PLAY_LABELS, removeEvent, replaceEvent, undo, quarterLabel } from '../model.js';
+import { boxScore, quarterScores, score, pct } from '../stats.js';
+import { sendGame } from '../sync.js';
+import { describe } from './game.js';
+
+// ファウルの種類（スコアシートに書く記号）
+const FOUL_TYPES = [['P', 'P（パーソナル）'], ['T', 'T（テクニカル）'], ['U', 'U（アンスポーツマンライク）'], ['D', 'D（ディスクォリファイング）']];
+
+export function statsTable(game, team) {
+  const rows = boxScore(game, team).sort((a, b) => a.number - b.number);
+  const sum = k => rows.reduce((a, r) => a + r[k], 0);
+  const cols = [
+    ['#', r => r.number], ['名前', r => r.name], ['出場Q', r => r.quarters.map(quarterLabelShort).join(' ')],
+    ['得点', r => r.pts], ['2P', r => `${r.p2m}/${r.p2a}`], ['2P%', r => pct(r.p2m, r.p2a)],
+    ['3P', r => `${r.p3m}/${r.p3a}`], ['3P%', r => pct(r.p3m, r.p3a)], ['FT', r => `${r.ftm}/${r.fta}`], ['FT%', r => pct(r.ftm, r.fta)],
+    ['OR', r => r.orb], ['DR', r => r.drb], ['REB', r => r.reb], ['AST', r => r.ast], ['STL', r => r.stl], ['TO', r => r.tov], ['F', r => r.pf], ['+/-', r => (r.plusMinus > 0 ? '+' : '') + r.plusMinus],
+  ];
+  const total = {
+    number: '', name: '合計', quarters: [], pts: sum('pts'), p2m: sum('p2m'), p2a: sum('p2a'), p3m: sum('p3m'), p3a: sum('p3a'), ftm: sum('ftm'), fta: sum('fta'),
+    orb: sum('orb'), drb: sum('drb'), reb: sum('reb'), ast: sum('ast'), stl: sum('stl'), tov: sum('tov'), pf: sum('pf'), plusMinus: '',
+  };
+  return h('table', { class: 'stats' },
+    h('thead', {}, h('tr', {}, cols.map(([c]) => h('th', {}, c)))),
+    h('tbody', {}, rows.map(r => h('tr', { class: r.quarters.length ? '' : 'dnp' }, cols.map(([, f]) => h('td', {}, f(r)))))),
+    h('tfoot', {}, h('tr', {}, cols.map(([c, f]) => h('td', {}, c === '+/-' ? '' : f(total))))));
+}
+
+function quarterLabelShort(q) {
+  return q <= 4 ? String(q) : 'OT' + (q - 4);
+}
+
+export function quarterTable(game, teamName) {
+  const qs = quarterScores(game);
+  const s = score(game);
+  const n = qs.own.length;
+  return h('table', { class: 'qtable' },
+    h('thead', {}, h('tr', {}, h('th', {}), Array.from({ length: n }, (_, i) => h('th', {}, quarterLabel(i + 1))), h('th', {}, '計'))),
+    h('tbody', {},
+      h('tr', {}, h('th', {}, teamName), qs.own.map(v => h('td', {}, v)), h('td', { class: 'total' }, s.own)),
+      h('tr', {}, h('th', {}, game.opponent || '相手'), qs.opp.map(v => h('td', {}, v)), h('td', { class: 'total' }, s.opp))));
+}
+
+function eventEditor(game) {
+  const editable = e => PLAY_TYPES.includes(e.type);
+  return h('table', { class: 'events' },
+    h('thead', {}, h('tr', {}, h('th', {}, '順'), h('th', {}, 'Q'), h('th', {}, '内容'), h('th', {}, '選手'), h('th', {}, '種類'), h('th', {}))),
+    h('tbody', {}, game.events.map((e, i) => {
+      if (!editable(e)) {
+        return h('tr', { class: 'sys' }, h('td', {}, i + 1), h('td', {}, quarterLabel(e.q)), h('td', { colspan: 3 }, describe(game, e)),
+          h('td', {}, e.type === 'SUB' || e.type === 'TIMEOUT'
+            ? h('button', { class: 'btn small danger', onclick: async () => { if (await ask('この記録を削除しますか？', { ok: '削除', danger: true })) setGame(removeEvent(state.game, e.id)); } }, '削除')
+            : null));
+      }
+      const players = [...game.players[e.team]].sort((a, b) => a.number - b.number);
+      return h('tr', {},
+        h('td', {}, i + 1), h('td', {}, quarterLabel(e.q)), h('td', {}, describe(game, e)),
+        h('td', {}, h('select', { onchange: ev => setGame(replaceEvent(state.game, e.id, { playerId: ev.target.value })) },
+          players.map(p => h('option', { value: p.id, selected: p.id === e.playerId }, `${e.team === 'own' ? '自' : '相'} #${p.number}`)))),
+        h('td', {}, h('select', { onchange: ev => setGame(replaceEvent(state.game, e.id, { type: ev.target.value })) },
+          PLAY_TYPES.map(t => h('option', { value: t, selected: t === e.type }, PLAY_LABELS[t]))),
+          e.type === 'PF' ? h('select', { class: 'foul-type', onchange: ev => setGame(replaceEvent(state.game, e.id, { foulType: ev.target.value })) },
+            FOUL_TYPES.map(([v, label]) => h('option', { value: v, selected: v === (e.foulType || 'P') }, label))) : null),
+        h('td', {}, h('button', { class: 'btn small danger', onclick: async () => { if (await ask('この記録を削除しますか？', { ok: '削除', danger: true })) setGame(removeEvent(state.game, e.id)); } }, '削除')));
+    })));
+}
+
+export function renderReview(root) {
+  const game = state.game;
+  if (!game) return showScreen('home');
+  const settings = state.store.getSettings();
+  const teamName = settings.teamName || '自チーム';
+  const s = score(game);
+  let showEvents = !!state.params.showEvents;
+
+  const sendBtn = h('button', { class: 'btn primary' }, game.sent ? '送信済み（もう一度送る）' : 'スプレッドシートへ送信');
+  sendBtn.addEventListener('click', async () => {
+    sendBtn.disabled = true;
+    sendBtn.textContent = '送信中…';
+    const r = await sendGame(state.game, settings, state.store);
+    state.game = state.store.getGame(game.id);
+    toast(r.ok ? r.message : '送れませんでした：' + r.message, r.ok ? 'info' : 'error');
+    showScreen('review', { showEvents });
+  });
+
+  root.append(
+    h('header', { class: 'topbar' },
+      h('button', { class: 'btn', onclick: () => showScreen('home') }, 'ホーム'),
+      h('h1', {}, `${game.date}　${teamName} ${s.own} - ${s.opp} ${game.opponent || '相手'}`),
+      h('div', { class: 'spacer' }),
+      h('button', { class: 'btn', onclick: () => showScreen('scoresheet') }, 'スコアシート'),
+      sendBtn),
+    !game.sent && game.status === 'final' ? h('div', { class: 'notice warn' }, 'まだスプレッドシートに送っていません。') : null,
+    h('p', { class: 'muted' }, [game.tournament, game.venue].filter(Boolean).join('　')),
+    quarterTable(game, teamName),
+    h('h2', {}, teamName), statsTable(game, 'own'),
+    h('h2', {}, game.opponent || '相手'), statsTable(game, 'opp'),
+    h('div', { class: 'row-actions' },
+      h('button', { class: 'btn', onclick: () => showScreen('review', { showEvents: !showEvents }) }, showEvents ? '記録の一覧を閉じる' : '記録の一覧（修正・削除）'),
+      game.status === 'final' ? h('button', { class: 'btn', onclick: async () => {
+        if (!(await ask('試合終了を取り消して、入力画面に戻りますか？', { ok: '入力画面に戻る' }))) return;
+        let g = { ...game, status: 'live' };
+        if (g.events.at(-1)?.type === 'QEND') g = undo(g);
+        setGame(g, { rerender: false });
+        state.store.setCurrentGameId(g.id);
+        showScreen('game');
+      } }, '試合終了を取り消す') : null),
+    showEvents ? eventEditor(game) : null);
+}
