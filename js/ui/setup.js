@@ -4,6 +4,7 @@ import { defaultSeasonName } from '../store.js';
 import { state, showScreen, setGame, openGame } from './app.js';
 import { createGame, parseNumbers, needsLineup } from '../model.js';
 import { score } from '../stats.js';
+import { APP_VERSION } from '../version.js';
 
 const MAX_PLAYERS = 15;
 // ミニバスは基本15人登録で、背番号は4〜18
@@ -27,6 +28,7 @@ export function renderHome(root) {
 
   root.append(
     h('header', { class: 'topbar' }, h('h1', {}, 'ミニバス スコアシート'),
+      h('span', { class: 'app-version' }, APP_VERSION),
       h('div', { class: 'spacer' }),
       h('button', { class: 'btn', onclick: () => showScreen('roster') }, '選手'),
       h('button', { class: 'btn', onclick: () => showScreen('settings') }, '設定')),
@@ -191,7 +193,8 @@ export function renderSettings(root) {
       field('合言葉', 'secret', { type: 'text', autocomplete: 'off' }),
       h('label', { class: 'field' }, h('span', {}, 'いまのシーズンの名前（スプレッドシートのシート名にも使います）'),
         h('input', { type: 'text', value: seasonName, oninput: e => { seasonName = e.target.value.trim(); } })),
-      h('button', { class: 'btn primary', onclick: save }, '保存')));
+      h('button', { class: 'btn primary', onclick: save }, '保存')),
+    h('p', { class: 'muted' }, `アプリの版：${APP_VERSION}`));
 }
 
 export function renderNewGame(root) {

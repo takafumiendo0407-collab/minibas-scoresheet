@@ -23,6 +23,7 @@ main { padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inse
 h1 { font-size: 20px; margin: 0; }
 h2 { font-size: 17px; margin: 18px 0 8px; }
 .muted { color: #6b7280; font-size: 14px; }
+.app-version { color: #6b7280; font-size: 13px; border: 1px solid #d1d5db; border-radius: 999px; padding: 1px 8px; }
 .spacer { flex: 1; }
 
 .btn { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 16px; color: inherit; cursor: pointer; }
