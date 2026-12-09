@@ -35,3 +35,21 @@ export function ask(message, { ok = 'はい', cancel = 'キャンセル', danger
     document.body.append(overlay);
   });
 }
+
+// 文字を1つ入れてもらう画面（prompt() の代わり）。キャンセルなら null
+export function promptText(message, { value = '', ok = 'OK', cancel = 'キャンセル', note = '' } = {}) {
+  return new Promise(resolve => {
+    const input = h('input', { type: 'text', value, class: 'modal-input' });
+    const close = v => { overlay.remove(); resolve(v); };
+    const overlay = h('div', { class: 'modal-overlay' },
+      h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' },
+        h('p', {}, message),
+        note ? h('p', { class: 'muted modal-note' }, note) : null,
+        input,
+        h('div', { class: 'modal-actions' },
+          h('button', { class: 'btn big', onclick: () => close(null) }, cancel),
+          h('button', { class: 'btn big primary', onclick: () => close(input.value.trim()) }, ok))));
+    document.body.append(overlay);
+    input.focus();
+  });
+}

@@ -1,5 +1,6 @@
 // ホーム、選手、設定、新しい試合
-import { h, toast, ask } from './dom.js';
+import { h, toast, ask, promptText } from './dom.js';
+import { defaultSeasonName } from '../store.js';
 import { state, showScreen, setGame, openGame } from './app.js';
 import { createGame, parseNumbers, needsLineup } from '../model.js';
 import { score } from '../stats.js';
@@ -21,6 +22,7 @@ export function renderHome(root) {
   const current = store.getGame(store.getCurrentGameId());
   const games = store.listGames();
   const unsent = store.unsentGames();
+  const unsentAll = store.unsentAll();
   const teamName = store.getSettings().teamName || '自チーム';
 
   root.append(
@@ -28,11 +30,13 @@ export function renderHome(root) {
       h('div', { class: 'spacer' }),
       h('button', { class: 'btn', onclick: () => showScreen('roster') }, '選手'),
       h('button', { class: 'btn', onclick: () => showScreen('settings') }, '設定')),
-    unsent.length ? h('div', { class: 'notice warn' }, `未送信の試合が ${unsent.length} 件あります。ネットにつながったら送信してください。`) : null,
+    contextBar(),
+    unsentAll.length ? h('div', { class: 'notice warn' },
+      `未送信の試合が ${unsentAll.length} 件あります` + (unsentAll.length > unsent.length ? `（このチーム・シーズンは ${unsent.length} 件。ほかは切り替えて確認）` : '') + '。ネットにつながったら送信してください。') : null,
     h('div', { class: 'home-actions' },
       current && current.status === 'live'
         ? h('button', { class: 'btn big primary', onclick: () => { openGame(current.id); goToGame(current); } },
-            `続きから（${current.date} vs ${current.opponent || '相手'}）`)
+            `続きから（${current.date} vs ${current.opponent || '相手'}${current.teamId && current.teamId !== store.getTeam().id ? '・' + (store.getTeams().find(t => t.id === current.teamId)?.name || '別チーム') : ''}）`)
         : null,
       h('button', { class: 'btn big', onclick: () => showScreen('newGame') }, '新しい試合')),
     h('h2', {}, '試合一覧'),
@@ -59,6 +63,51 @@ export function renderHome(root) {
         }))));
 }
 
+// チームとシーズンの切り替え（ホームの上）
+function contextBar() {
+  const { store } = state;
+  const team = store.getTeam();
+  const season = store.getSeason();
+  const ADD = '__add__';
+
+  const addTeam = async () => {
+    const name = await promptText('追加するチームの名前', { note: '例：男子、女子、Aチーム' });
+    if (!name) return showScreen('home');
+    const seasonName = await promptText('最初のシーズンの名前', { value: defaultSeasonName(), note: '例：2026年度、2026春季' });
+    if (!seasonName) return showScreen('home');
+    try {
+      store.addTeam(name, seasonName);
+      toast(`「${name}」を追加しました。送信先と合言葉を入れてください`);
+      showScreen('settings');
+    } catch (e) {
+      toast(e.message, 'error');
+      showScreen('home');
+    }
+  };
+  const addSeason = async () => {
+    const name = await promptText('新しいシーズンの名前', { value: defaultSeasonName(), note: `いまのシーズン（${season.name}）の選手を引き継ぎます。卒業した子を外したり、背番号を変えたりは「選手」で行ってください。` });
+    if (!name) return showScreen('home');
+    try {
+      store.addSeason(name);
+      toast(`シーズン「${name}」を始めました`);
+      showScreen('roster');
+    } catch (e) {
+      toast(e.message, 'error');
+      showScreen('home');
+    }
+  };
+
+  return h('div', { class: 'ctx-bar' },
+    h('label', {}, 'チーム',
+      h('select', { onchange: e => { if (e.target.value === ADD) addTeam(); else { store.setCurrentTeam(e.target.value); showScreen('home'); } } },
+        store.getTeams().map(t => h('option', { value: t.id, selected: t.id === team.id }, t.name || '（名前未設定）')),
+        h('option', { value: ADD }, '＋ チームを追加'))),
+    h('label', {}, 'シーズン',
+      h('select', { onchange: e => { if (e.target.value === ADD) addSeason(); else { store.setCurrentSeason(e.target.value); showScreen('home'); } } },
+        team.seasons.map(s => h('option', { value: s.id, selected: s.id === season.id }, s.name)),
+        h('option', { value: ADD }, '＋ 新しいシーズン'))));
+}
+
 export function renderRoster(root) {
   const { store } = state;
   let rows = store.getRoster().map(p => ({ ...p }));
@@ -70,6 +119,7 @@ export function renderRoster(root) {
     body.replaceChildren(...rows.map((p, i) => h('tr', {},
       h('td', {}, h('input', { type: 'number', inputmode: 'numeric', class: 'num-input', value: p.number ?? '', oninput: e => { p.number = e.target.value === '' ? '' : Number(e.target.value); } })),
       h('td', {}, h('input', { type: 'text', value: p.name || '', oninput: e => { p.name = e.target.value; } })),
+      h('td', {}, h('input', { type: 'number', inputmode: 'numeric', class: 'num-input', value: p.bib ?? '', placeholder: '－', oninput: e => { p.bib = e.target.value === '' ? '' : Number(e.target.value); } })),
       h('td', {}, h('button', { class: 'btn small danger', onclick: () => { rows.splice(i, 1); draw(); } }, '削除')))));
   };
   draw();
@@ -78,17 +128,24 @@ export function renderRoster(root) {
     const nums = rows.map(r => r.number).filter(n => n !== '');
     if (rows.some(r => r.number === '')) return toast('背番号が空の行があります。番号を入れるか、行を削除してください', 'error');
     if (new Set(nums).size !== nums.length) return toast('背番号が重なっています', 'error');
-    store.saveRoster(rows.map(r => ({ id: r.id, name: String(r.name || '').trim(), number: Number(r.number) })));
+    const bibs = rows.map(r => r.bib).filter(n => n !== '' && n != null);
+    if (new Set(bibs).size !== bibs.length) return toast('ビブス番号が重なっています', 'error');
+    store.saveRoster(rows.map(r => {
+      const p = { id: r.id, name: String(r.name || '').trim(), number: Number(r.number) };
+      if (r.bib !== '' && r.bib != null) p.bib = Number(r.bib);
+      return p;
+    }));
     toast('保存しました');
     showScreen('home');
   };
 
   root.append(
-    h('header', { class: 'topbar' }, h('button', { class: 'btn', onclick: () => showScreen('home') }, '← 戻る'), h('h1', {}, '自チームの選手'), h('div', { class: 'spacer' }),
+    h('header', { class: 'topbar' }, h('button', { class: 'btn', onclick: () => showScreen('home') }, '← 戻る'), h('h1', {}, `選手（${store.getSettings().teamName || '自チーム'}・${store.getSeason().name}）`), h('div', { class: 'spacer' }),
       h('button', { class: 'btn', id: 'load-roster', onclick: async () => {
         const { fetchRoster } = await import('../sync.js');
         try {
           const list = await fetchRoster(store.getSettings());
+          if (!list.length) return toast('このシーズンの選手は、まだシートにありません（一度試合を送ると入ります）', 'error');
           if (!(await ask(`シートの選手 ${list.length} 人で、この画面の一覧を置き換えます。よろしいですか？`, { ok: '置き換える' }))) return;
           rows = list.map(p => ({ ...p }));
           draw();
@@ -99,7 +156,7 @@ export function renderRoster(root) {
         }
       } }, 'シートから選手を読み込む')),
     h('p', { class: 'muted' }, '名前は空でも保存できます（番号だけで表示します）。使わない行は削除してください。背番号が変わったときは、ここで番号を書き換えてください。過去の試合の記録は変わりません。'),
-    h('table', { class: 'list' }, h('thead', {}, h('tr', {}, h('th', {}, '背番号'), h('th', {}, '名前'), h('th', {}))), body),
+    h('table', { class: 'list' }, h('thead', {}, h('tr', {}, h('th', {}, '背番号'), h('th', {}, '名前'), h('th', {}, 'ビブス番号（任意）'), h('th', {}))), body),
     h('div', { class: 'row-actions' },
       h('button', { class: 'btn', onclick: () => {
         if (rows.length >= MAX_PLAYERS) return toast(`登録できるのは ${MAX_PLAYERS} 人までです`, 'error');
@@ -111,15 +168,30 @@ export function renderRoster(root) {
 export function renderSettings(root) {
   const { store } = state;
   const s = store.getSettings();
+  const season = store.getSeason();
+  let seasonName = season.name;
   const field = (label, key, attrs = {}) => h('label', { class: 'field' }, h('span', {}, label),
     h('input', { value: s[key] || '', oninput: e => { s[key] = e.target.value.trim(); }, ...attrs }));
+  const save = () => {
+    try {
+      if (seasonName !== season.name) store.renameSeason(season.id, seasonName);
+    } catch (e) {
+      return toast('シーズン名：' + e.message, 'error');
+    }
+    store.saveSettings(s);
+    toast('保存しました');
+    showScreen('home');
+  };
   root.append(
-    h('header', { class: 'topbar' }, h('button', { class: 'btn', onclick: () => showScreen('home') }, '← 戻る'), h('h1', {}, '設定')),
+    h('header', { class: 'topbar' }, h('button', { class: 'btn', onclick: () => showScreen('home') }, '← 戻る'), h('h1', {}, `設定（${s.teamName || '新しいチーム'}）`)),
+    h('p', { class: 'muted' }, 'このチームの設定です。チームごとに、別のスプレッドシート（送信先）を使ってください。'),
     h('div', { class: 'form' },
       field('チーム名', 'teamName', { type: 'text' }),
       field('送信先 URL（Google Apps Script のウェブアプリ URL）', 'endpoint', { type: 'url', placeholder: 'https://script.google.com/macros/s/…/exec' }),
       field('合言葉', 'secret', { type: 'text', autocomplete: 'off' }),
-      h('button', { class: 'btn primary', onclick: () => { store.saveSettings(s); toast('保存しました'); showScreen('home'); } }, '保存')));
+      h('label', { class: 'field' }, h('span', {}, 'いまのシーズンの名前（スプレッドシートのシート名にも使います）'),
+        h('input', { type: 'text', value: seasonName, oninput: e => { seasonName = e.target.value.trim(); } })),
+      h('button', { class: 'btn primary', onclick: save }, '保存')));
 }
 
 export function renderNewGame(root) {
@@ -131,7 +203,10 @@ export function renderNewGame(root) {
     date: `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`,
     tournament: '', venue: '', opponent: '', oppText: '4-18',
     selected: new Set(roster.map(p => p.id)),
+    numbers: 'uniform', // uniform：ユニホームの背番号、bib：ビブス番号
   };
+  const hasBib = roster.some(p => p.bib != null);
+  const numberOf = p => (f.numbers === 'bib' && p.bib != null ? p.bib : p.number);
   // スコアシート用の任意の欄。自チームのコーチは前の試合の値を引き継ぐ
   const last = store.listGames()[0]?.info || {};
   const info = { gameNo: '', startTime: '', crewChief: '', umpire1: '', umpire2: '',
@@ -149,13 +224,22 @@ export function renderNewGame(root) {
   const text = (label, key, attrs = {}) => h('label', { class: 'field' }, h('span', {}, label),
     h('input', { type: 'text', value: f[key], oninput: e => { f[key] = e.target.value; if (key === 'oppText') updatePreview(); }, ...attrs }));
 
+  const chips = h('div', { class: 'chips' });
+  const drawChips = () => chips.replaceChildren(...[...roster].sort((a, b) => numberOf(a) - numberOf(b)).map(p => h('label', { class: 'chip' },
+    h('input', { type: 'checkbox', checked: f.selected.has(p.id), onchange: e => { e.target.checked ? f.selected.add(p.id) : f.selected.delete(p.id); } }),
+    ` #${numberOf(p)} ${p.name}`)));
+  drawChips();
+
   const start = () => {
-    const own = roster.filter(p => f.selected.has(p.id));
+    // この試合で使う番号（ビブスのときはビブス番号。無い選手はユニホームの番号）
+    const own = roster.filter(p => f.selected.has(p.id)).map(p => ({ id: p.id, name: p.name, number: numberOf(p) }));
+    if (new Set(own.map(p => p.number)).size !== own.length) return toast('この試合の番号が重なっています（ビブス番号を確認してください）', 'error');
     const opp = parseNumbers(f.oppText);
     if (own.length < 5) return toast('自チームの出場選手を5人以上選んでください', 'error');
     if (own.length > MAX_PLAYERS || opp.length > MAX_PLAYERS) return toast(`各チーム ${MAX_PLAYERS} 人までです`, 'error');
     if (opp.length < 5) return toast('相手の背番号を5人以上入れてください', 'error');
-    const g = createGame({ date: f.date, tournament: f.tournament.trim(), venue: f.venue.trim(), opponent: f.opponent.trim(), ownPlayers: own, oppNumbers: opp, info });
+    const g = { ...createGame({ date: f.date, tournament: f.tournament.trim(), venue: f.venue.trim(), opponent: f.opponent.trim(), ownPlayers: own, oppNumbers: opp, info }),
+      teamId: store.getTeam().id, seasonId: store.getSeason().id };
     store.setCurrentGameId(g.id);
     setGame(g, { rerender: false });
     showScreen('lineup');
@@ -182,10 +266,12 @@ export function renderNewGame(root) {
           h('select', { onchange: e => { info.darkColor = e.target.value; } },
             ['青', '赤', ''].map(c => h('option', { value: c, selected: info.darkColor === c }, c || '書かない'))))),
       h('div', {},
+        hasBib ? h('label', { class: 'field' }, h('span', {}, 'この試合の番号'),
+          h('select', { onchange: e => { f.numbers = e.target.value; drawChips(); } },
+            h('option', { value: 'uniform' }, 'ユニホームの背番号'),
+            h('option', { value: 'bib' }, 'ビブス番号'))) : null,
         h('span', { class: 'field-label' }, '自チームの出場選手'),
-        h('div', { class: 'chips' }, roster.map(p => h('label', { class: 'chip' },
-          h('input', { type: 'checkbox', checked: f.selected.has(p.id), onchange: e => { e.target.checked ? f.selected.add(p.id) : f.selected.delete(p.id); } }),
-          ` #${p.number} ${p.name}`))))),
+        chips)),
     h('details', { class: 'more-info' },
       h('summary', {}, 'スコアシート用の項目（任意：Game No.・時間・審判・コーチ）'),
       h('div', { class: 'form three-col' },

@@ -26,13 +26,14 @@ export function buildPayload(game, settings, roster = []) {
     secret: settings.secret,
     action: 'saveGame',
     teamName: settings.teamName || '',
+    season: settings.season || '',
     game: {
       id: game.id, date: game.date, tournament: game.tournament || '', venue: game.venue || '', opponent: game.opponent || '',
       ownScore: s.own, oppScore: s.opp, quarters: quarterScores(game),
     },
     players,
     events,
-    roster: roster.map(p => ({ id: p.id, name: p.name, number: p.number })),
+    roster: roster.map(p => ({ id: p.id, name: p.name, number: p.number, ...(p.bib != null ? { bib: p.bib } : {}) })),
   };
 }
 
@@ -74,6 +75,10 @@ export async function sendGame(game, settings, store, fetchFn = globalThis.fetch
 }
 
 export async function fetchRoster(settings, fetchFn = globalThis.fetch) {
-  const data = await post(settings, { secret: settings.secret, action: 'getRoster' }, fetchFn);
-  return (data.roster || []).map(p => ({ id: String(p.id), name: String(p.name), number: Number(p.number) }));
+  const data = await post(settings, { secret: settings.secret, action: 'getRoster', season: settings.season || '' }, fetchFn);
+  return (data.roster || []).map(p => {
+    const r = { id: String(p.id), name: String(p.name), number: Number(p.number) };
+    if (p.bib !== '' && p.bib != null) r.bib = Number(p.bib);
+    return r;
+  });
 }

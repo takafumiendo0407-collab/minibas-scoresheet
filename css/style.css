@@ -302,3 +302,10 @@ table.events tr.sys td { color: #6b7280; background: #fafafa; }
   .plays { grid-column: span 2; order: 3; }
   .form.two-col, .lineup-wrap { grid-template-columns: 1fr; }
 }
+
+/* チーム・シーズンの切り替え */
+.ctx-bar { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-end; margin: 0 0 14px; }
+.ctx-bar label { display: grid; gap: 4px; font-size: 14px; color: #4b5563; }
+.ctx-bar select { min-height: 44px; min-width: 220px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-size: 17px; }
+.modal-input { width: 100%; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 18px; margin-bottom: 18px; box-sizing: border-box; }
+.modal p.modal-note { font-size: 14px; margin-top: -12px; }

@@ -60,6 +60,7 @@ function showSaveError(on) {
 export function openGame(id) {
   const g = state.store.getGame(id);
   if (!g) return;
+  state.store.focusGame(g); // 別のチーム・シーズンの試合なら、そちらに切り替える
   state.game = g;
   if (g.status === 'live') state.store.setCurrentGameId(g.id);
   return g;
