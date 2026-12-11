@@ -1,8 +1,29 @@
 // イベント列から集計する。すべて純粋関数。
+import { SHOT_ZONES, SHOT_TYPES, zoneOf } from './model.js';
 export const POINTS = { P2M: 2, P3M: 3, FTM: 1 };
 
 function maxQuarter(game) {
   return game.events.reduce((m, e) => Math.max(m, e.q || 0), 0);
+}
+
+// シュートの場所の集計（2P・3P）。playerId を渡すとその選手だけ。
+// zones：エリアごとの {m: 成功, a: 試投}、none：場所なし、points：コート図の位置があるもの
+export function shotChart(game, team, playerId = null) {
+  const zones = Object.fromEntries(SHOT_ZONES.map(([k]) => [k, { m: 0, a: 0 }]));
+  const none = { m: 0, a: 0 };
+  const points = [];
+  for (const e of game.events) {
+    if (e.team !== team || !SHOT_TYPES.includes(e.type)) continue;
+    if (playerId && e.playerId !== playerId) continue;
+    const made = e.type === 'P2M' || e.type === 'P3M';
+    // 位置があれば、いまの区分けでエリアを決め直す（区分けを変えても、前の記録がそのまま使える）
+    const zone = e.x != null && e.y != null ? zoneOf(e.x, e.y) : e.zone;
+    const z = zones[zone] || none;
+    z.a++;
+    if (made) z.m++;
+    if (e.x != null && e.y != null) points.push({ x: e.x, y: e.y, made });
+  }
+  return { zones, none, points };
 }
 
 export function score(game) {

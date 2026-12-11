@@ -8,6 +8,54 @@ export const PLAY_LABELS = {
   SUB: '交代', LINEUP: 'メンバー', TIMEOUT: 'タイムアウト', QEND: 'Q終了',
 };
 
+// シュートの場所（エリア）。左右は、ゴールに向かって攻める選手から見た向き
+// ①〜⑤は3Pラインの外、⑥〜⑪は内側（チームで決めた11の区分け）
+export const SHOT_ZONES = [
+  ['z1', '① トップ'], ['z2', '② 左45度'], ['z3', '③ 左コーナー'], ['z4', '④ 右コーナー'], ['z5', '⑤ 右45度'],
+  ['z6', '⑥ 右ミドル'], ['z7', '⑦ 左ミドル'], ['z8', '⑧ ゴール下右'], ['z9', '⑨ ゴール下左'],
+  ['z10', '⑩ 右ベースライン'], ['z11', '⑪ 左ベースライン'],
+];
+export const ZONE_LABELS = Object.fromEntries(SHOT_ZONES);
+export const SHOT_TYPES = ['P2M', 'P2X', 'P3M', 'P3X'];
+
+// 自チームのシュート（2P・3P）を記録した順に返す。あとから位置を入れる画面で使う
+export function ownShots(game) {
+  return game.events.filter(e => e.team === 'own' && SHOT_TYPES.includes(e.type));
+}
+
+// 位置（コート上の点かエリア）が入っているか
+export function hasSpot(e) {
+  return e.x != null || !!e.zone;
+}
+
+// from 番目以降で、位置が入っていない最初のシュートの番号（なければ -1）
+export function nextUnplacedShot(game, from = 0) {
+  const shots = ownShots(game);
+  for (let i = Math.max(0, from); i < shots.length; i++) if (!hasSpot(shots[i])) return i;
+  return -1;
+}
+
+// コートの寸法（メートル）。図（ui/court.js）と同じ値を使う
+export const COURT_M = { W: 15, D: 14, HOOP_Y: 1.575, LANE_HALF: 2.45, LANE_D: 5.8, ARC: 6.75, CORNER: 6.6 };
+COURT_M.CORNER_Y = COURT_M.HOOP_Y + Math.sqrt(COURT_M.ARC ** 2 - COURT_M.CORNER ** 2); // コーナーの直線が弧に変わる高さ
+
+// コート図の位置（x：左端0〜右端1、y：エンドライン0〜センターライン1）からエリアを決める
+export function zoneOf(x, y) {
+  const { W, D, HOOP_Y, LANE_HALF, LANE_D, ARC, CORNER, CORNER_Y } = COURT_M;
+  const X = x * W - W / 2, Y = y * D;
+  const left = X < 0;
+  if (Math.abs(X) > CORNER || Math.hypot(X, Y - HOOP_Y) > ARC) {   // 3Pラインの外
+    if (Y <= CORNER_Y) return left ? 'z3' : 'z4';
+    if (Math.abs(X) <= LANE_HALF) return 'z1';
+    return left ? 'z2' : 'z5';
+  }
+  if (Y <= LANE_D) {                                               // フリースローラインより上
+    if (Math.abs(X) <= LANE_HALF) return left ? 'z9' : 'z8';
+    return left ? 'z11' : 'z10';
+  }
+  return left ? 'z7' : 'z6';
+}
+
 function newId() {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
   return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);

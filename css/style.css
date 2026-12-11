@@ -310,3 +310,56 @@ table.events tr.sys td { color: #6b7280; background: #fafafa; }
 .ctx-bar select { min-height: 44px; min-width: 220px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-size: 17px; }
 .modal-input { width: 100%; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 18px; margin-bottom: 18px; box-sizing: border-box; }
 .modal p.modal-note { font-size: 14px; margin-top: -12px; }
+
+/* シュート位置（詳細版） */
+.shot-mode { min-height: 40px; font-size: 15px; border: 1px solid var(--line); border-radius: 8px; padding: 0 8px; background: #fff; }
+.shot-modal { min-width: 0; width: min(560px, 92vw); }
+.shot-court .court-svg { display: block; width: 100%; height: auto; cursor: crosshair; touch-action: manipulation; margin-bottom: 16px; }
+.shot-section select { min-height: 40px; font-size: 16px; margin-bottom: 8px; }
+.shot-chart { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
+.shot-court-view { width: min(420px, 100%); }
+.shot-court-view .court-svg { display: block; width: 100%; height: auto; }
+.zone-table { width: auto; min-width: 240px; }
+.zone-table th, .zone-table td { padding: 8px 14px; font-size: 16px; }
+/* あとからシュート位置を入れる画面 */
+.fill-progress { font-weight: bold; color: var(--navy); }
+.fill-layout { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+.fill-court { width: min(520px, 100%); }
+.fill-panel { flex: 1; min-width: 260px; }
+.fill-big { font-size: 22px; font-weight: bold; margin: 6px 0 12px; }
+.fill-big.make { color: var(--make); }
+.fill-big.miss { color: var(--danger); }
+.fill-near { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 12px 0; line-height: 1.8; color: #444; }
+.fill-panel .row-actions { margin-bottom: 12px; }
+.fill-done { padding: 24px 0; }
+/* ミニコート（記録画面で、直前のシュートに位置を付ける） */
+.plays.with-mini .play-grid { flex: none; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.plays.with-mini .play { min-height: 48px; font-size: 16px; }
+.mini-wrap { display: flex; gap: 8px; align-items: flex-start; }
+.mini-court { flex: none; width: 250px; border-radius: 6px; }
+.mini-court .court-svg { display: block; width: 100%; height: auto; cursor: crosshair; touch-action: manipulation; }
+.mini-court.waiting { outline: 3px solid #2563eb; outline-offset: 2px; }
+.mini-note { flex: 1; font-size: 13px; line-height: 1.6; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+.mini-note.waiting { background: #fef9c3; border-color: #e5c56a; color: #713f12; }
+/* 試合中のシュート図（エリア別の成功率／打った場所のヒートマップ） */
+.heat-modal { min-width: 0; width: min(500px, 94vw); max-height: 94vh; overflow: auto; }
+.heat-head { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+.heat-tab { border: none; background: none; font-size: 16px; padding: 10px 12px; color: #6b7280; border-bottom: 3px solid transparent; cursor: pointer; }
+.heat-tab.on { color: #c2410c; border-bottom-color: #c2410c; font-weight: bold; }
+.heat-filters { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+.heat-filters select { min-height: 38px; font-size: 15px; }
+.chip { min-height: 34px; padding: 0 14px; border-radius: 17px; border: 1px solid var(--line); background: #fff; font-size: 14px; cursor: pointer; }
+.chip.on { background: #1b2430; color: #fff; border-color: #1b2430; }
+.heat-court { position: relative; width: 100%; }
+.heat-court .court-svg { display: block; width: 100%; height: auto; }
+.heat-court.dark { border-radius: 8px; overflow: hidden; }
+.heat-court.dark canvas { display: block; width: 100%; height: auto; }
+.heat-lines { position: absolute; inset: 0; }
+.fg-legend { display: flex; align-items: flex-end; justify-content: flex-end; gap: 0; margin: 6px 0 10px; font-size: 11px; color: #6b7280; }
+.fg-legend span { position: relative; width: 22px; height: 12px; }
+.fg-legend span i { position: absolute; top: -14px; left: -4px; font-style: normal; }
+.fg-legend em { font-style: normal; margin-left: 6px; }
+.dens-legend { display: flex; align-items: center; gap: 6px; margin: 8px 0 10px; font-size: 12px; color: #6b7280; }
+.dens-legend b { width: 140px; height: 10px; border-radius: 5px; background: linear-gradient(90deg, #16a34a, #84cc16, #facc15, #f97316, #dc2626); }
+.heat-stats th { text-align: left; font-weight: normal; background: #f3f4f6; width: 50%; }
+.heat-stats th, .heat-stats td { padding: 8px 12px; font-size: 15px; }

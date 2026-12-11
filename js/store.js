@@ -131,12 +131,12 @@ export function createStore(storage = globalThis.localStorage) {
     // ---- いまのチームの設定（チーム名・送信先・合言葉・スコアシートの版・シーズン名） ----
     getSettings() {
       const t = team();
-      return { teamName: t.name || '', endpoint: t.endpoint || '', secret: t.secret || '', sheetFormat: t.sheetFormat || 'mini', season: season(t).name };
+      return { teamName: t.name || '', endpoint: t.endpoint || '', secret: t.secret || '', sheetFormat: t.sheetFormat || 'mini', shotInput: t.shotInput || 'simple', season: season(t).name };
     },
     saveSettings(s) {
       const patch = {};
       if ('teamName' in s) patch.name = s.teamName;
-      for (const k of ['endpoint', 'secret', 'sheetFormat']) if (k in s) patch[k] = s[k];
+      for (const k of ['endpoint', 'secret', 'sheetFormat', 'shotInput']) if (k in s) patch[k] = s[k];
       updateTeam(team().id, patch);
     },
 

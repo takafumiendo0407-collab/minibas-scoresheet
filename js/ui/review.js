@@ -1,8 +1,9 @@
 // 試合後の振り返り画面と記録の修正
 import { h, toast, ask } from './dom.js';
 import { state, showScreen, setGame } from './app.js';
-import { PLAY_TYPES, PLAY_LABELS, removeEvent, replaceEvent, undo, quarterLabel } from '../model.js';
-import { boxScore, quarterScores, score, pct } from '../stats.js';
+import { PLAY_TYPES, PLAY_LABELS, SHOT_TYPES, SHOT_ZONES, removeEvent, replaceEvent, undo, quarterLabel, ownShots, hasSpot, nextUnplacedShot } from '../model.js';
+import { boxScore, quarterScores, score, pct, shotChart } from '../stats.js';
+import { courtSvg } from './court.js';
 import { sendGame } from '../sync.js';
 import { describe } from './game.js';
 
@@ -43,8 +44,46 @@ export function quarterTable(game, teamName) {
       h('tr', {}, h('th', {}, game.opponent || '相手'), qs.opp.map(v => h('td', {}, v)), h('td', { class: 'total' }, s.opp))));
 }
 
+// 自チームのシュート図（●成功 ×失敗）とエリア別の 成功/試投
+function shotSection(game, teamName, playerId) {
+  const all = shotChart(game, 'own');
+  const total = SHOT_ZONES.reduce((a, [k]) => a + all.zones[k].a, 0);
+  if (!total) return null;
+  const c = shotChart(game, 'own', playerId || null);
+  const shooters = new Set(game.events.filter(e => e.team === 'own' && e.zone && SHOT_TYPES.includes(e.type)).map(e => e.playerId));
+  const players = [...game.players.own].sort((a, b) => a.number - b.number).filter(p => shooters.has(p.id));
+  const court = h('div', { class: 'shot-court-view' });
+  court.innerHTML = courtSvg({ points: c.points });
+  const row = (label, z) => h('tr', { class: z.a ? '' : 'dnp' }, h('th', {}, label), h('td', {}, `${z.m}/${z.a}`), h('td', {}, pct(z.m, z.a)));
+  const sum = SHOT_ZONES.reduce((s, [k]) => ({ m: s.m + c.zones[k].m, a: s.a + c.zones[k].a }), { m: c.none.m, a: c.none.a });
+  const table = h('table', { class: 'stats zone-table' },
+    h('thead', {}, h('tr', {}, h('th', {}, 'エリア'), h('th', {}, '成功/試投'), h('th', {}, '成功率'))),
+    h('tbody', {}, SHOT_ZONES.map(([k, label]) => row(label, c.zones[k])), c.none.a ? row('場所なし', c.none) : null),
+    h('tfoot', {}, row('合計', sum)));
+  return h('section', { class: 'shot-section' },
+    h('h2', {}, `シュートの場所（${teamName}）`),
+    h('select', { onchange: ev => showScreen('review', { ...state.params, shotPlayer: ev.target.value }) },
+      h('option', { value: '' }, '全員'),
+      players.map(p => h('option', { value: p.id, selected: p.id === playerId }, `#${p.number} ${p.name || ''}`))),
+    h('div', { class: 'shot-chart' }, court,
+      h('div', {}, table, h('p', { class: 'muted' }, '● 成功　× 失敗（2P・3P）。点線はエリアの境目です。'))));
+}
+
+// 簡易版で記録したシュートに、あとから（動画を見ながら）位置を入れる画面へ
+function shotFillButton(game) {
+  const shots = ownShots(game);
+  if (!shots.length) return null;
+  const left = shots.filter(e => !hasSpot(e)).length;
+  const start = Math.max(0, nextUnplacedShot(game));
+  return h('div', { class: 'row-actions' },
+    h('button', { class: 'btn' + (left ? ' primary' : ''), onclick: () => showScreen('shotfill', { i: start }) },
+      left ? `シュート位置をあとで入れる（残り ${left}本／全${shots.length}本）` : 'シュート位置を見直す'));
+}
+
 function eventEditor(game) {
   const editable = e => PLAY_TYPES.includes(e.type);
+  // 詳細版で場所を入れた試合だけ、エリアを直せるようにする
+  const hasZones = game.events.some(e => e.zone);
   return h('table', { class: 'events' },
     h('thead', {}, h('tr', {}, h('th', {}, '順'), h('th', {}, 'Q'), h('th', {}, '内容'), h('th', {}, '選手'), h('th', {}, '種類'), h('th', {}))),
     h('tbody', {}, game.events.map((e, i) => {
@@ -61,6 +100,9 @@ function eventEditor(game) {
           players.map(p => h('option', { value: p.id, selected: p.id === e.playerId }, `${e.team === 'own' ? '自' : '相'} #${p.number}`)))),
         h('td', {}, h('select', { onchange: ev => setGame(replaceEvent(state.game, e.id, { type: ev.target.value })) },
           PLAY_TYPES.map(t => h('option', { value: t, selected: t === e.type }, PLAY_LABELS[t]))),
+          hasZones && e.team === 'own' && SHOT_TYPES.includes(e.type) ? h('select', { class: 'foul-type', onchange: ev => setGame(replaceEvent(state.game, e.id, { zone: ev.target.value || null, x: null, y: null })) },
+            h('option', { value: '' }, '場所なし'),
+            SHOT_ZONES.map(([v, label]) => h('option', { value: v, selected: v === e.zone }, label))) : null,
           e.type === 'PF' ? h('select', { class: 'foul-type', onchange: ev => setGame(replaceEvent(state.game, e.id, { foulType: ev.target.value })) },
             FOUL_TYPES.map(([v, label]) => h('option', { value: v, selected: v === (e.foulType || 'P') }, label))) : null),
         h('td', {}, h('button', { class: 'btn small danger', onclick: async () => { if (await ask('この記録を削除しますか？', { ok: '削除', danger: true })) setGame(removeEvent(state.game, e.id)); } }, '削除')));
@@ -96,7 +138,9 @@ export function renderReview(root) {
     h('p', { class: 'muted' }, [game.tournament, game.venue].filter(Boolean).join('　')),
     quarterTable(game, teamName),
     h('h2', {}, teamName), statsTable(game, 'own'),
+    shotSection(game, teamName, state.params.shotPlayer || ''),
     h('h2', {}, game.opponent || '相手'), statsTable(game, 'opp'),
+    shotFillButton(game),
     h('div', { class: 'row-actions' },
       h('button', { class: 'btn', onclick: () => showScreen('review', { showEvents: !showEvents }) }, showEvents ? '記録の一覧を閉じる' : '記録の一覧（修正・削除）'),
       game.status === 'final' ? h('button', { class: 'btn', onclick: async () => {

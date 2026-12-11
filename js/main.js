@@ -5,6 +5,7 @@ import { renderLineup } from './ui/lineup.js';
 import { renderGame } from './ui/game.js';
 import { renderReview } from './ui/review.js';
 import { renderScoresheet } from './ui/scoresheet.js';
+import { renderShotFill } from './ui/shotfill.js';
 
 registerScreen('home', renderHome);
 registerScreen('roster', renderRoster);
@@ -14,6 +15,7 @@ registerScreen('lineup', renderLineup);
 registerScreen('game', renderGame);
 registerScreen('review', renderReview);
 registerScreen('scoresheet', renderScoresheet);
+registerScreen('shotfill', renderShotFill);
 
 mount(document.getElementById('app'));
 

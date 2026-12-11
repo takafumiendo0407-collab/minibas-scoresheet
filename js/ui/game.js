@@ -1,11 +1,91 @@
 // 試合中の入力画面
 import { h, toast, ask } from './dom.js';
 import { state, showScreen, setGame } from './app.js';
-import { addEvent, undo, onCourt, currentQuarter, quarterLabel, playerById, PLAY_LABELS } from '../model.js';
-import { score, teamFouls, timeouts, boxScore } from '../stats.js';
+import { addEvent, undo, onCourt, currentQuarter, quarterLabel, playerById, PLAY_LABELS, SHOT_TYPES, ZONE_LABELS, replaceEvent, zoneOf } from '../model.js';
+import { score, teamFouls, timeouts, boxScore, shotChart } from '../stats.js';
+import { courtSvg, spotFromClick, zoneMapSvg, densityOverlaySvg, drawDensity, FG_LEGEND } from './court.js';
+
+// 記録の版：detail（詳細版：自チームのシュートの場所をコート図で入れる）、simple（簡易版：場所は入れない）
+// mini（ミニコート）：記録はすぐ確定し、余裕があれば記録画面のミニコートを押して直前のシュートに位置を付ける
+const SHOT_MODES = [['simple', '簡易版'], ['mini', 'ミニコート（あとで押せる）'], ['detail', '詳細版（毎回コート図）']];
+
+// シュートの場所を聞く。{zone, x, y}、場所なしは {}、キャンセルは null
+function pickShotSpot(title) {
+  return new Promise(resolve => {
+    const close = v => { overlay.remove(); resolve(v); };
+    const body = h('div', { class: 'shot-court' });
+    body.innerHTML = courtSvg();
+    body.firstChild.addEventListener('click', ev => close(spotFromClick(ev)));
+    const overlay = h('div', { class: 'modal-overlay' },
+      h('div', { class: 'modal shot-modal', role: 'dialog', 'aria-modal': 'true' },
+        h('p', {}, title + '：打った場所を押してください'),
+        body,
+        h('div', { class: 'modal-actions' },
+          h('button', { class: 'btn big', onclick: () => close(null) }, 'キャンセル'),
+          h('button', { class: 'btn big', onclick: () => close({}) }, '場所なしで記録'))));
+    document.body.append(overlay);
+  });
+}
 
 // 選択中の選手（画面上だけの状態。保存はしない）
 let selected = null; // { team, id, where: 'court' | 'bench' }
+// ミニコートで位置を付けられるシュート（直前に記録した自チームのシュートの id。次の記録をしたら消える）
+let pendingShot = null;
+
+// 試合中に開くシュート図。「エリア別の成功率」と「打った場所のヒートマップ」を切り替える
+let heatView = 'zone'; // zone | density（画面を閉じても覚えておく）
+function openHeatmap(game, q) {
+  let playerId = '', onlyQ = false;
+  const box = h('div', { class: 'modal heat-modal', role: 'dialog', 'aria-modal': 'true' });
+  const overlay = h('div', { class: 'modal-overlay', onclick: ev => { if (ev.target === overlay) overlay.remove(); } }, box);
+  const shooters = new Set(game.events.filter(e => e.team === 'own' && SHOT_TYPES.includes(e.type)).map(e => e.playerId));
+  const players = [...game.players.own].sort((a, b) => a.number - b.number).filter(p => shooters.has(p.id));
+  const pctText = (m, a) => (a ? (Math.round((m / a) * 1000) / 10).toFixed(1) + '%' : '-') + `（${m}/${a}）`;
+  const draw = () => {
+    const evs = game.events.filter(e => e.team === 'own' && (!onlyQ || e.q === q) && (!playerId || e.playerId === playerId));
+    const g = { ...game, events: evs };
+    const c = shotChart(g, 'own');
+    const all = Object.values(c.zones).reduce((s, z) => s + z.a, 0) + c.none.a;
+    const n = t => evs.filter(e => e.type === t).length;
+    const p2 = [n('P2M'), n('P2M') + n('P2X')], p3 = [n('P3M'), n('P3M') + n('P3X')], ft = [n('FTM'), n('FTM') + n('FTX')];
+
+    let view;
+    if (heatView === 'zone') {
+      view = h('div', { class: 'heat-court' });
+      view.innerHTML = zoneMapSvg(c);
+    } else {
+      const canvas = h('canvas', { width: 600, height: 560 });
+      drawDensity(canvas, c.points);
+      const lines = h('div', { class: 'heat-lines' });
+      lines.innerHTML = densityOverlaySvg(c.points);
+      view = h('div', { class: 'heat-court dark' }, canvas, lines);
+    }
+    const tab = (v, label) => h('button', { class: 'heat-tab' + (heatView === v ? ' on' : ''), onclick: () => { heatView = v; draw(); } }, label);
+    box.replaceChildren(
+      h('div', { class: 'heat-head' },
+        tab('zone', 'エリア別の成功率'), tab('density', 'ヒートマップ'),
+        h('div', { class: 'spacer' }),
+        h('button', { class: 'btn', onclick: () => overlay.remove() }, '閉じる')),
+      h('div', { class: 'heat-filters' },
+        h('select', { onchange: ev => { playerId = ev.target.value; draw(); } },
+          h('option', { value: '' }, '全員'),
+          players.map(p => h('option', { value: p.id, selected: p.id === playerId }, `#${p.number} ${p.name || ''}`))),
+        h('button', { class: 'chip' + (onlyQ ? '' : ' on'), onclick: () => { onlyQ = false; draw(); } }, '全Q'),
+        h('button', { class: 'chip' + (onlyQ ? ' on' : ''), onclick: () => { onlyQ = true; draw(); } }, quarterLabel(q) + 'だけ')),
+      view,
+      heatView === 'zone'
+        ? h('div', { class: 'fg-legend' }, FG_LEGEND.map(([v, color]) => h('span', { style: { background: color } }, h('i', {}, v))), h('em', {}, '100 (%)'))
+        : h('div', { class: 'dens-legend' }, h('span', {}, '少ない'), h('b'), h('span', {}, '多い'), h('span', { class: 'muted' }, '　○成功　×失敗')),
+      h('table', { class: 'stats heat-stats' }, h('tbody', {},
+        h('tr', {}, h('th', {}, 'FG（2P＋3P）'), h('td', {}, pctText(p2[0] + p3[0], p2[1] + p3[1]))),
+        h('tr', {}, h('th', {}, '2P'), h('td', {}, pctText(...p2))),
+        p3[1] ? h('tr', {}, h('th', {}, '3P'), h('td', {}, pctText(...p3))) : null,
+        h('tr', {}, h('th', {}, 'フリースロー'), h('td', {}, pctText(...ft))))),
+      h('p', { class: 'muted' }, `図に出ているのは、位置ありのシュート ${c.points.length}本（全${all}本）`));
+  };
+  draw();
+  document.body.append(overlay);
+}
 
 const PLAY_BUTTONS = [
   ['P2M', '2P ○', 'make'], ['P2X', '2P ×', 'miss'], ['P3M', '3P ○', 'make'], ['P3X', '3P ×', 'miss'],
@@ -23,7 +103,8 @@ export function describe(game, e) {
   if (e.type === 'TIMEOUT') return `${side} タイムアウト`;
   if (e.type === 'LINEUP') return `${side} メンバー決定`;
   if (e.type === 'QEND') return 'クォーター終了';
-  return `${side} #${p?.number ?? '?'} ${PLAY_LABELS[e.type]}`;
+  const where = SHOT_TYPES.includes(e.type) && ZONE_LABELS[e.zone] ? `（${ZONE_LABELS[e.zone]}）` : '';
+  return `${side} #${p?.number ?? '?'} ${PLAY_LABELS[e.type]}${where}`;
 }
 
 export function renderGame(root) {
@@ -38,7 +119,8 @@ export function renderGame(root) {
   const fouls = {};
   for (const t of ['own', 'opp']) for (const r of boxScore(game, t)) fouls[r.playerId] = r.pf;
 
-  const commit = g => { selected = null; setGame(g); };
+  const commit = (g, pending = null) => { selected = null; pendingShot = pending; setGame(g); };
+  if (pendingShot && game.events.at(-1)?.id !== pendingShot) pendingShot = null;
 
   const tapPlayer = (team, id, where) => {
     if (selected && selected.team === team && selected.where !== where) {
@@ -52,9 +134,20 @@ export function renderGame(root) {
     renderGame(root);
   };
 
-  const tapPlay = type => {
+  // 自チームのシュートだけ、場所を聞く（相手チームは聞かない）
+  const shotMode = state.store.getSettings().shotInput || 'simple';
+  const tapPlay = async type => {
     if (!selected) return toast('先に選手を押してください', 'error');
-    commit(addEvent(game, { q, team: selected.team, type, playerId: selected.id }));
+    const base = { q, team: selected.team, type, playerId: selected.id };
+    if (selected.team === 'own' && SHOT_TYPES.includes(type) && shotMode === 'detail') {
+      const p = playerById(game, selected.id);
+      const spot = await pickShotSpot(`#${p?.number} ${PLAY_LABELS[type]}`);
+      if (!spot) return;
+      return commit(addEvent(game, { ...base, ...spot }));
+    }
+    const g = addEvent(game, base);
+    const isOwnShot = selected.team === 'own' && SHOT_TYPES.includes(type) && shotMode === 'mini';
+    commit(g, isOwnShot ? g.events.at(-1).id : null);
   };
 
   const playerBtn = (team, p, where) => {
@@ -100,6 +193,7 @@ export function renderGame(root) {
 
   const endQuarter = async (finish) => {
     selected = null;
+    pendingShot = null;
     const g = addEvent(game, { q, team: 'own', type: 'QEND' });
     if (finish) {
       if (s.own === s.opp && !(await ask('同点です。延長に入らずに試合終了にしますか？', { ok: '試合終了' }))) return;
@@ -117,20 +211,49 @@ export function renderGame(root) {
   })() : '選手を押してから、プレーを押してください';
 
   const recent = game.events.slice(-3).reverse();
+
+  // ミニコート：直前の自チームのシュートに位置を付ける
+  const miniCourt = () => {
+    const pend = pendingShot ? game.events.at(-1) : null;
+    const pts = game.events.filter(e => e.team === 'own' && SHOT_TYPES.includes(e.type) && e.x != null)
+      .map(e => ({ x: e.x, y: e.y, made: e.type === 'P2M' || e.type === 'P3M' }));
+    const court = h('div', { class: 'mini-court' + (pend ? ' waiting' : '') });
+    court.innerHTML = courtSvg({ points: pts });
+    court.firstChild.addEventListener('click', ev => {
+      if (!pend) return toast('自チームの 2P・3P を記録してから押してください', 'error');
+      const spot = spotFromClick(ev);
+      pendingShot = null;
+      setGame(replaceEvent(game, pend.id, spot));
+      toast(`位置を付けました：${ZONE_LABELS[spot.zone] || ''}`);
+    });
+    const p = pend ? playerById(game, pend.playerId) : null;
+    return h('div', { class: 'mini-wrap' }, court,
+      h('div', { class: 'mini-note' + (pend ? ' waiting' : '') }, pend
+        ? [h('b', {}, `#${p?.number} ${PLAY_LABELS[pend.type]}`), h('br'), '位置を付けるなら、コートを押す', h('br'), h('span', { class: 'muted' }, '押さずに次の記録へ進んでもOK')]
+        : h('span', { class: 'muted' }, '自チームの 2P・3P を記録すると、ここで位置を付けられます')));
+  };
+  const hasPlaced = game.events.some(e => e.team === 'own' && SHOT_TYPES.includes(e.type) && (e.x != null || e.zone));
   root.append(
     h('header', { class: 'scorebar' },
       h('button', { class: 'btn small', onclick: () => { selected = null; showScreen('home'); } }, 'ホーム'),
       h('div', { class: 'score' }, h('span', { class: 'tname' }, teamName), h('b', {}, s.own), ' - ', h('b', {}, s.opp), h('span', { class: 'tname' }, game.opponent || '相手')),
       h('div', { class: 'quarter' }, quarterLabel(q)),
       h('div', { class: 'spacer' }),
+      h('select', { class: 'shot-mode', title: '詳細版は、自チームのシュートの場所も入れます', onchange: ev => {
+        state.store.saveSettings({ shotInput: ev.target.value });
+        root.replaceChildren();
+        renderGame(root);
+      } }, SHOT_MODES.map(([v, label]) => h('option', { value: v, selected: v === shotMode }, label))),
+      hasPlaced ? h('button', { class: 'btn', onclick: () => openHeatmap(game, q) }, 'シュート図') : null,
       h('button', { class: 'btn', onclick: () => { selected = null; showScreen('scoresheet', { from: 'game' }); } }, 'スコアシート'),
       h('button', { class: 'btn undo', onclick: doUndo, disabled: !game.events.length }, '↶ 取り消し')),
     h('div', { class: 'game-grid' },
       teamPanel('own', teamName),
-      h('section', { class: 'plays' },
+      h('section', { class: 'plays' + (shotMode === 'mini' ? ' with-mini' : '') },
         h('div', { class: 'sel-info' + (selected ? ' active' : '') }, selInfo),
         h('div', { class: 'play-grid' }, PLAY_BUTTONS.map(([type, label, kind]) =>
-          h('button', { class: 'play ' + kind, disabled: !selected, onclick: () => tapPlay(type) }, label)))),
+          h('button', { class: 'play ' + kind, disabled: !selected, onclick: () => tapPlay(type) }, label))),
+        shotMode === 'mini' ? miniCourt() : null),
       teamPanel('opp', game.opponent || '相手')),
     h('footer', { class: 'recent' },
       h('div', { class: 'recent-list' }, recent.length ? recent.map(e => h('span', {}, `${quarterLabel(e.q)} ${describe(game, e)}`)) : h('span', { class: 'muted' }, 'まだ記録がありません')),

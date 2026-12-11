@@ -1,6 +1,6 @@
 // Google スプレッドシート（Apps Script）への送信と、選手一覧の取得
 import { boxScore, quarterScores, score } from './stats.js';
-import { playerById } from './model.js';
+import { playerById, ZONE_LABELS } from './model.js';
 
 export function buildPayload(game, settings, roster = []) {
   const s = score(game);
@@ -20,6 +20,9 @@ export function buildPayload(game, settings, roster = []) {
       playerId: e.playerId || '',
       inNumber: pin ? pin.number : null,
       outNumber: pout ? pout.number : null,
+      zone: ZONE_LABELS[e.zone] || '',
+      x: e.x ?? null,
+      y: e.y ?? null,
     };
   });
   return {

@@ -1,12 +1,12 @@
 // オフライン用：アプリのファイル一式を版ごとに保存し、保存したものを返す
 // アプリのファイルを変えたら、必ず VERSION を上げること（上げないと iPad は古い版のまま）
-const VERSION = 'v13';
+const VERSION = 'v22';
 const CACHE = 'minibas-scoresheet-' + VERSION;
 const FILES = [
   './', './index.html', './manifest.webmanifest', './icon.svg', './css/style.css',
   './js/main.js', './js/model.js', './js/stats.js', './js/store.js', './js/sync.js',
   './js/ui/app.js', './js/ui/dom.js', './js/ui/setup.js', './js/ui/lineup.js', './js/ui/game.js',
-  './js/ui/review.js', './js/ui/scoresheet.js', './js/version.js',
+  './js/ui/review.js', './js/ui/scoresheet.js', './js/ui/court.js', './js/ui/shotfill.js', './js/version.js',
 ];
 
 self.addEventListener('install', e => {
