@@ -363,3 +363,11 @@ table.events tr.sys td { color: #6b7280; background: #fafafa; }
 .dens-legend b { width: 140px; height: 10px; border-radius: 5px; background: linear-gradient(90deg, #16a34a, #84cc16, #facc15, #f97316, #dc2626); }
 .heat-stats th { text-align: left; font-weight: normal; background: #f3f4f6; width: 50%; }
 .heat-stats th, .heat-stats td { padding: 8px 12px; font-size: 15px; }
+/* 記録の一覧：この後に追加 */
+.btn.add-after { color: var(--navy); white-space: nowrap; }
+.add-modal { min-width: 0; width: min(600px, 94vw); }
+.add-row { display: flex; gap: 8px; margin: 8px 0 12px; }
+.add-players, .add-types { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+.pick { min-height: 44px; min-width: 56px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: #fff; font-size: 16px; cursor: pointer; }
+.pick.bench { opacity: .55; }
+.pick.on { background: var(--navy); color: #fff; border-color: var(--navy); opacity: 1; }

@@ -107,6 +107,14 @@ export function addEvent(game, partialEvent) {
   return touch(game, [...game.events, event]);
 }
 
+// afterId の記録のすぐ後ろに差し込む（試合後に、入れ損ねた記録を正しい場面に足す）。Q はその記録と同じにする
+export function insertEventAfter(game, afterId, partialEvent) {
+  const i = game.events.findIndex(e => e.id === afterId);
+  if (i < 0) return addEvent(game, partialEvent);
+  const event = { q: game.events[i].q, ...partialEvent, id: newId() };
+  return touch(game, [...game.events.slice(0, i + 1), event, ...game.events.slice(i + 1)]);
+}
+
 export function undo(game) {
   if (game.events.length === 0) return game;
   return touch(game, game.events.slice(0, -1));

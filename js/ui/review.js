@@ -1,11 +1,11 @@
 // 試合後の振り返り画面と記録の修正
 import { h, toast, ask } from './dom.js';
 import { state, showScreen, setGame } from './app.js';
-import { PLAY_TYPES, PLAY_LABELS, SHOT_TYPES, SHOT_ZONES, removeEvent, replaceEvent, undo, quarterLabel, ownShots, hasSpot, nextUnplacedShot } from '../model.js';
+import { PLAY_TYPES, PLAY_LABELS, SHOT_TYPES, SHOT_ZONES, removeEvent, replaceEvent, undo, quarterLabel, ownShots, hasSpot, nextUnplacedShot, insertEventAfter, onCourt, playerById } from '../model.js';
 import { boxScore, quarterScores, score, pct, shotChart } from '../stats.js';
 import { courtSvg } from './court.js';
 import { sendGame } from '../sync.js';
-import { describe } from './game.js';
+import { describe, pickShotSpot } from './game.js';
 
 // ファウルの種類（スコアシートに書く記号）
 const FOUL_TYPES = [['P', 'P（パーソナル）'], ['T', 'T（テクニカル）'], ['U', 'U（アンスポーツマンライク）'], ['D', 'D（ディスクォリファイング）']];
@@ -80,18 +80,76 @@ function shotFillButton(game) {
       left ? `シュート位置をあとで入れる（残り ${left}本／全${shots.length}本）` : 'シュート位置を見直す'));
 }
 
+// 記録の一覧の「＋」：その行のすぐ後ろに記録を足す画面。選んだ内容 { team, playerId, type } を返す（やめたら null）
+function chooseNewEvent(game, index) {
+  const anchor = game.events[index];
+  return new Promise(resolve => {
+    let team = 'own', playerId = null, type = null;
+    const box = h('div', { class: 'modal add-modal', role: 'dialog', 'aria-modal': 'true' });
+    const overlay = h('div', { class: 'modal-overlay' }, box);
+    const close = v => { overlay.remove(); resolve(v); };
+    const draw = () => {
+      // その時点でコートにいた選手を先に、ほかの選手は後ろに薄く並べる
+      const court = onCourt(game, team, index + 1);
+      const players = [...game.players[team]].sort((a, b) => a.number - b.number);
+      const ordered = [...players.filter(p => court.includes(p.id)), ...players.filter(p => !court.includes(p.id))];
+      if (playerId && !players.some(p => p.id === playerId)) playerId = null;
+      box.replaceChildren(
+        h('p', {}, h('b', {}, `${index + 1}番目「${describe(game, anchor)}」の後ろに足す`), `（${quarterLabel(anchor.q)}）`),
+        h('div', { class: 'add-row' },
+          h('button', { class: 'chip' + (team === 'own' ? ' on' : ''), onclick: () => { team = 'own'; draw(); } }, '自チーム'),
+          h('button', { class: 'chip' + (team === 'opp' ? ' on' : ''), onclick: () => { team = 'opp'; draw(); } }, game.opponent || '相手')),
+        h('div', { class: 'muted' }, '選手（その時コートにいた選手が先頭）'),
+        h('div', { class: 'add-players' }, ordered.map(p => h('button', {
+          class: 'pick' + (p.id === playerId ? ' on' : '') + (court.includes(p.id) ? '' : ' bench'),
+          onclick: () => { playerId = p.id; draw(); } }, `#${p.number}`))),
+        h('div', { class: 'muted' }, '種類'),
+        h('div', { class: 'add-types' }, PLAY_TYPES.map(t => h('button', {
+          class: 'pick' + (t === type ? ' on' : ''), onclick: () => { type = t; draw(); } }, PLAY_LABELS[t]))),
+        h('div', { class: 'modal-actions' },
+          h('button', { class: 'btn big', onclick: () => close(null) }, 'やめる'),
+          h('button', { class: 'btn big primary', onclick: () => {
+            if (!playerId || !type) return toast('選手と種類を選んでください', 'error');
+            close({ team, playerId, type });
+          } }, '追加する')));
+    };
+    draw();
+    document.body.append(overlay);
+  });
+}
+
+async function addEventAfter(index) {
+  const game = state.game;
+  const anchor = game.events[index];
+  const pick = await chooseNewEvent(game, index);
+  if (!pick) return;
+  let ev = { ...pick, q: anchor.q };
+  if (pick.type === 'PF') ev.foulType = 'P';
+  // 自チームの 2P・3P は、続けて位置も入れられる（「場所なしで記録」も可）
+  if (pick.team === 'own' && SHOT_TYPES.includes(pick.type)) {
+    const p = playerById(game, pick.playerId);
+    const spot = await pickShotSpot(`#${p?.number} ${PLAY_LABELS[pick.type]}`, pick.type);
+    if (!spot) return;
+    ev = { ...ev, ...spot };
+  }
+  setGame(insertEventAfter(state.game, anchor.id, ev));
+  toast('記録を追加しました。スプレッドシートへもう一度送ってください');
+}
+
 function eventEditor(game) {
   const editable = e => PLAY_TYPES.includes(e.type);
   // 詳細版で場所を入れた試合だけ、エリアを直せるようにする
   const hasZones = game.events.some(e => e.zone);
+  const addBtn = i => h('button', { class: 'btn small add-after', title: 'この後ろに記録を足す', onclick: () => addEventAfter(i) }, '＋ この後に追加');
   return h('table', { class: 'events' },
-    h('thead', {}, h('tr', {}, h('th', {}, '順'), h('th', {}, 'Q'), h('th', {}, '内容'), h('th', {}, '選手'), h('th', {}, '種類'), h('th', {}))),
+    h('thead', {}, h('tr', {}, h('th', {}, '順'), h('th', {}, 'Q'), h('th', {}, '内容'), h('th', {}, '選手'), h('th', {}, '種類'), h('th', {}), h('th', {}))),
     h('tbody', {}, game.events.map((e, i) => {
       if (!editable(e)) {
         return h('tr', { class: 'sys' }, h('td', {}, i + 1), h('td', {}, quarterLabel(e.q)), h('td', { colspan: 3 }, describe(game, e)),
           h('td', {}, e.type === 'SUB' || e.type === 'TIMEOUT'
             ? h('button', { class: 'btn small danger', onclick: async () => { if (await ask('この記録を削除しますか？', { ok: '削除', danger: true })) setGame(removeEvent(state.game, e.id)); } }, '削除')
-            : null));
+            : null),
+          h('td', {}, addBtn(i)));
       }
       const players = [...game.players[e.team]].sort((a, b) => a.number - b.number);
       return h('tr', {},
@@ -105,7 +163,8 @@ function eventEditor(game) {
             SHOT_ZONES.map(([v, label]) => h('option', { value: v, selected: v === e.zone }, label))) : null,
           e.type === 'PF' ? h('select', { class: 'foul-type', onchange: ev => setGame(replaceEvent(state.game, e.id, { foulType: ev.target.value })) },
             FOUL_TYPES.map(([v, label]) => h('option', { value: v, selected: v === (e.foulType || 'P') }, label))) : null),
-        h('td', {}, h('button', { class: 'btn small danger', onclick: async () => { if (await ask('この記録を削除しますか？', { ok: '削除', danger: true })) setGame(removeEvent(state.game, e.id)); } }, '削除')));
+        h('td', {}, h('button', { class: 'btn small danger', onclick: async () => { if (await ask('この記録を削除しますか？', { ok: '削除', danger: true })) setGame(removeEvent(state.game, e.id)); } }, '削除')),
+        h('td', {}, addBtn(i)));
     })));
 }
 

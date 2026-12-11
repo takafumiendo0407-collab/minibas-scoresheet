@@ -10,7 +10,7 @@ import { courtSvg, spotFromClick, zoneMapSvg, densityOverlaySvg, drawDensity, FG
 const SHOT_MODES = [['simple', '簡易版'], ['mini', 'ミニコート（あとで押せる）'], ['detail', '詳細版（毎回コート図）']];
 
 // シュートの場所を聞く。{zone, x, y}、場所なしは {}、キャンセルは null
-function pickShotSpot(title, type) {
+export function pickShotSpot(title, type) {
   return new Promise(resolve => {
     const close = v => { overlay.remove(); resolve(v); };
     const body = h('div', { class: 'shot-court' });
