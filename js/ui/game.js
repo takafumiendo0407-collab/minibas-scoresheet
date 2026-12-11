@@ -1,7 +1,7 @@
 // 試合中の入力画面
 import { h, toast, ask } from './dom.js';
 import { state, showScreen, setGame } from './app.js';
-import { addEvent, undo, onCourt, currentQuarter, quarterLabel, playerById, PLAY_LABELS, SHOT_TYPES, ZONE_LABELS, replaceEvent, zoneOf } from '../model.js';
+import { addEvent, undo, onCourt, currentQuarter, quarterLabel, playerById, PLAY_LABELS, SHOT_TYPES, ZONE_LABELS, replaceEvent, zoneOf, spotFits, spotHint } from '../model.js';
 import { score, teamFouls, timeouts, boxScore, shotChart } from '../stats.js';
 import { courtSvg, spotFromClick, zoneMapSvg, densityOverlaySvg, drawDensity, FG_LEGEND } from './court.js';
 
@@ -10,15 +10,19 @@ import { courtSvg, spotFromClick, zoneMapSvg, densityOverlaySvg, drawDensity, FG
 const SHOT_MODES = [['simple', '簡易版'], ['mini', 'ミニコート（あとで押せる）'], ['detail', '詳細版（毎回コート図）']];
 
 // シュートの場所を聞く。{zone, x, y}、場所なしは {}、キャンセルは null
-function pickShotSpot(title) {
+function pickShotSpot(title, type) {
   return new Promise(resolve => {
     const close = v => { overlay.remove(); resolve(v); };
     const body = h('div', { class: 'shot-court' });
-    body.innerHTML = courtSvg();
-    body.firstChild.addEventListener('click', ev => close(spotFromClick(ev)));
+    body.innerHTML = courtSvg({ type });
+    body.firstChild.addEventListener('click', ev => {
+      const spot = spotFromClick(ev);
+      if (!spotFits(type, spot.x, spot.y)) return toast(spotHint(type), 'error');
+      close(spot);
+    });
     const overlay = h('div', { class: 'modal-overlay' },
       h('div', { class: 'modal shot-modal', role: 'dialog', 'aria-modal': 'true' },
-        h('p', {}, title + '：打った場所を押してください'),
+        h('p', {}, title + '：打った場所を押してください（灰色の所は押せません）'),
         body,
         h('div', { class: 'modal-actions' },
           h('button', { class: 'btn big', onclick: () => close(null) }, 'キャンセル'),
@@ -141,7 +145,7 @@ export function renderGame(root) {
     const base = { q, team: selected.team, type, playerId: selected.id };
     if (selected.team === 'own' && SHOT_TYPES.includes(type) && shotMode === 'detail') {
       const p = playerById(game, selected.id);
-      const spot = await pickShotSpot(`#${p?.number} ${PLAY_LABELS[type]}`);
+      const spot = await pickShotSpot(`#${p?.number} ${PLAY_LABELS[type]}`, type);
       if (!spot) return;
       return commit(addEvent(game, { ...base, ...spot }));
     }
@@ -218,10 +222,11 @@ export function renderGame(root) {
     const pts = game.events.filter(e => e.team === 'own' && SHOT_TYPES.includes(e.type) && e.x != null)
       .map(e => ({ x: e.x, y: e.y, made: e.type === 'P2M' || e.type === 'P3M' }));
     const court = h('div', { class: 'mini-court' + (pend ? ' waiting' : '') });
-    court.innerHTML = courtSvg({ points: pts });
+    court.innerHTML = courtSvg({ points: pts, type: pend?.type });
     court.firstChild.addEventListener('click', ev => {
       if (!pend) return toast('自チームの 2P・3P を記録してから押してください', 'error');
       const spot = spotFromClick(ev);
+      if (!spotFits(pend.type, spot.x, spot.y)) return toast(spotHint(pend.type), 'error');
       pendingShot = null;
       setGame(replaceEvent(game, pend.id, spot));
       toast(`位置を付けました：${ZONE_LABELS[spot.zone] || ''}`);

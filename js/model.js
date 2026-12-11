@@ -39,12 +39,28 @@ export function nextUnplacedShot(game, from = 0) {
 export const COURT_M = { W: 15, D: 14, HOOP_Y: 1.575, LANE_HALF: 2.45, LANE_D: 5.8, ARC: 6.75, CORNER: 6.6 };
 COURT_M.CORNER_Y = COURT_M.HOOP_Y + Math.sqrt(COURT_M.ARC ** 2 - COURT_M.CORNER ** 2); // コーナーの直線が弧に変わる高さ
 
+// 3Pラインの外か（x：左端0〜右端1、y：エンドライン0〜センターライン1）
+export function isThreeSpot(x, y) {
+  const { W, D, HOOP_Y, ARC, CORNER } = COURT_M;
+  const X = x * W - W / 2, Y = y * D;
+  return Math.abs(X) > CORNER || Math.hypot(X, Y - HOOP_Y) > ARC;
+}
+
+// その種類のシュートとして押してよい場所か（2P は3Pラインの内側だけ、3P は外側だけ）
+export function spotFits(type, x, y) {
+  if (!SHOT_TYPES.includes(type)) return true;
+  return isThreeSpot(x, y) === (type === 'P3M' || type === 'P3X');
+}
+export function spotHint(type) {
+  return type === 'P3M' || type === 'P3X' ? '3Pは3Pラインの外側を押してください' : '2Pは3Pラインの内側を押してください';
+}
+
 // コート図の位置（x：左端0〜右端1、y：エンドライン0〜センターライン1）からエリアを決める
 export function zoneOf(x, y) {
   const { W, D, HOOP_Y, LANE_HALF, LANE_D, ARC, CORNER, CORNER_Y } = COURT_M;
   const X = x * W - W / 2, Y = y * D;
   const left = X < 0;
-  if (Math.abs(X) > CORNER || Math.hypot(X, Y - HOOP_Y) > ARC) {   // 3Pラインの外
+  if (isThreeSpot(x, y)) {   // 3Pラインの外
     if (Y <= CORNER_Y) return left ? 'z3' : 'z4';
     if (Math.abs(X) <= LANE_HALF) return 'z1';
     return left ? 'z2' : 'z5';

@@ -162,8 +162,12 @@ export function spotFromClick(ev) {
 }
 
 // points：[{x, y, made, current}]（x, y は 0〜1。current は今入力中のシュートで、輪で囲む）
-export function courtSvg({ points = [] } = {}) {
+// type（P2M など）を渡すと、そのシュートでは押せない側を灰色にする（2P は外側、3P は内側）
+const INSIDE_3P = 'M18 0 V59.8 A135 135 0 0 0 282 59.8 V0 Z';
+export function courtSvg({ points = [], type = null } = {}) {
   let body = lines();
+  if (type === 'P3M' || type === 'P3X') body += `<path d="${INSIDE_3P}" fill="#6b7280" fill-opacity="0.45"/>`;
+  else if (type === 'P2M' || type === 'P2X') body += `<path d="M0 0 H300 V280 H0 Z ${INSIDE_3P}" fill-rule="evenodd" fill="#6b7280" fill-opacity="0.45"/>`;
   for (const p of points) {
     const x = Number(p.x) * COURT_W, y = Number(p.y) * COURT_H;
     const f = n => n.toFixed(1);

@@ -2,7 +2,7 @@
 // 試合中は簡易版（位置なし）で記録し、試合後に動画を見ながら、自チームのシュートを1本ずつコート図で押していく
 import { h, toast } from './dom.js';
 import { state, showScreen, setGame } from './app.js';
-import { PLAY_LABELS, ZONE_LABELS, replaceEvent, quarterLabel, playerById, ownShots, hasSpot, nextUnplacedShot } from '../model.js';
+import { PLAY_LABELS, ZONE_LABELS, replaceEvent, quarterLabel, playerById, ownShots, hasSpot, nextUnplacedShot, spotFits, spotHint } from '../model.js';
 import { courtSvg, spotFromClick } from './court.js';
 import { describe } from './game.js';
 
@@ -38,9 +38,11 @@ export function renderShotFill(root) {
   // コート図：入れ済みのシュートを表示し、今のシュートは輪で囲む
   const points = shots.filter(e => e.x != null).map(e => ({ x: e.x, y: e.y, made: !!MADE[e.type], current: e.id === shot.id }));
   const court = h('div', { class: 'shot-court fill-court' });
-  court.innerHTML = courtSvg({ points });
+  court.innerHTML = courtSvg({ points, type: shot.type });
   court.firstChild.addEventListener('click', ev => {
-    setGame(replaceEvent(state.game, shot.id, spotFromClick(ev)), { rerender: false });
+    const spot = spotFromClick(ev);
+    if (!spotFits(shot.type, spot.x, spot.y)) return toast(spotHint(shot.type), 'error');
+    setGame(replaceEvent(state.game, shot.id, spot), { rerender: false });
     go(i + 1);
   });
 
@@ -63,7 +65,7 @@ export function renderShotFill(root) {
         h('p', { class: 'muted' }, `${i + 1}本目／全${shots.length}本`),
         h('p', { class: 'fill-big ' + (MADE[shot.type] ? 'make' : 'miss') },
           `${quarterLabel(shot.q)}　#${p?.number ?? '?'} ${p?.name || ''}　${PLAY_LABELS[shot.type]}`),
-        h('p', {}, hasSpot(shot) ? `今の位置：${where || '入力済み'}（押し直すと上書き）` : 'コート図の、打った場所を押してください'),
+        h('p', {}, hasSpot(shot) ? `今の位置：${where || '入力済み'}（押し直すと上書き）` : 'コート図の、打った場所を押してください（灰色の所は押せません）'),
         h('div', { class: 'fill-near' },
           h('div', {}, '直前：' + (before ? describe(game, before) : '（試合の最初）')),
           h('div', {}, '直後：' + (after ? describe(game, after) : '（試合の最後）'))),
