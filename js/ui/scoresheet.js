@@ -259,7 +259,7 @@ function miniSheet(game, S) {
         runningBlock(game, S, 3),
         h('table', { class: 'ms-result' }, h('tbody', {},
           h('tr', {}, h('th', {}, '勝利チーム'), h('td', {}, winnerOf(game, S))),
-          h('tr', {}, h('th', {}, '試合終了時間'), h('td', {})))))),
+          h('tr', {}, h('th', {}, '試合終了時間'), h('td', {}, info.endTime || '')))))),
     h('div', { class: 'os-foot' },
       '書き方（U12 TOマニュアルに準拠）：第1・3Qは赤、第2・4Qと延長は黒。出場時限はQの最初から出た選手に／、途中から出た選手に＼。' +
       'ファウルの右下の数字はフリースローの本数。タイムアウトは時計を記録しないため×で示します。相手チームの選手名は記録しません。'));
@@ -347,7 +347,7 @@ function generalScore(game, S) {
         h('tr', { class: 'final' }, h('th', { colspan: 2 }, '最終スコア', h('br'), h('small', {}, 'Final Score')),
           h('td', { class: 'ab' }, 'A'), h('td', { class: 'val' }, final ? s[A] : ''), h('td', { class: 'ab' }, 'B'), h('td', { class: 'val' }, final ? s[B] : '')),
         h('tr', {}, h('th', { colspan: 2 }, '勝者チーム', h('br'), h('small', {}, 'Name of Winning Team')), h('td', { colspan: 4 }, winnerOf(game, S))),
-        h('tr', {}, h('th', { colspan: 2 }, '試合終了時間', h('br'), h('small', {}, 'Game ended at (hh:mm)')), h('td', { colspan: 4 })))));
+        h('tr', {}, h('th', { colspan: 2 }, '試合終了時間', h('br'), h('small', {}, 'Game ended at (hh:mm)')), h('td', { colspan: 4 }, info.endTime || '')))));
 }
 
 function generalSheet(game, S) {

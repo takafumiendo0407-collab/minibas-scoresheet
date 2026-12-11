@@ -115,6 +115,11 @@ export function insertEventAfter(game, afterId, partialEvent) {
   return touch(game, [...game.events.slice(0, i + 1), event, ...game.events.slice(i + 1)]);
 }
 
+// いまの時刻（hh:mm）。スコアシートの開始時間・終了時間に使う
+export function clockNow(d = new Date()) {
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
 export function undo(game) {
   if (game.events.length === 0) return game;
   return touch(game, game.events.slice(0, -1));

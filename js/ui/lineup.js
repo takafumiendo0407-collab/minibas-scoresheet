@@ -1,7 +1,7 @@
 // クォーター開始時のメンバー選択
 import { h, toast } from './dom.js';
 import { state, showScreen, setGame } from './app.js';
-import { addEvent, undo, onCourt, nextQuarter, quarterLabel } from '../model.js';
+import { addEvent, undo, onCourt, nextQuarter, quarterLabel, clockNow } from '../model.js';
 import { score } from '../stats.js';
 
 export function renderLineup(root) {
@@ -55,6 +55,8 @@ export function renderLineup(root) {
   startBtn.addEventListener('click', () => {
     let g = addEvent(game, { q, team: 'own', type: 'LINEUP', players: [...sel.own] });
     g = addEvent(g, { q, team: 'opp', type: 'LINEUP', players: [...sel.opp] });
+    // スコアシートの開始時間は、第1Qのメンバーを確定した時刻
+    if (q === 1) g = { ...g, info: { ...g.info, startTime: clockNow() } };
     setGame(g, { rerender: false });
     showScreen('game');
   });

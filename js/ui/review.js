@@ -191,6 +191,7 @@ export function renderReview(root) {
       h('button', { class: 'btn', onclick: () => showScreen('home') }, 'ホーム'),
       h('h1', {}, `${game.date}　${teamName} ${s.own} - ${s.opp} ${game.opponent || '相手'}`),
       h('div', { class: 'spacer' }),
+      h('button', { class: 'btn', onclick: () => showScreen('help', { from: 'review', topic: 'review' }) }, '使い方'),
       h('button', { class: 'btn', onclick: () => showScreen('scoresheet') }, 'スコアシート'),
       sendBtn),
     !game.sent && game.status === 'final' ? h('div', { class: 'notice warn' }, 'まだスプレッドシートに送っていません。') : null,
@@ -200,6 +201,8 @@ export function renderReview(root) {
     shotSection(game, teamName, state.params.shotPlayer || ''),
     h('h2', {}, game.opponent || '相手'), statsTable(game, 'opp'),
     shotFillButton(game),
+    h('div', { class: 'row-actions' },
+      h('button', { class: 'btn primary', onclick: () => showScreen('analysis') }, 'この試合の分析')),
     h('div', { class: 'row-actions' },
       h('button', { class: 'btn', onclick: () => showScreen('review', { showEvents: !showEvents }) }, showEvents ? '記録の一覧を閉じる' : '記録の一覧（修正・削除）'),
       game.status === 'final' ? h('button', { class: 'btn', onclick: async () => {

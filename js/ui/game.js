@@ -1,7 +1,7 @@
 // 試合中の入力画面
 import { h, toast, ask } from './dom.js';
 import { state, showScreen, setGame } from './app.js';
-import { addEvent, undo, onCourt, currentQuarter, quarterLabel, playerById, PLAY_LABELS, SHOT_TYPES, ZONE_LABELS, replaceEvent, zoneOf, spotFits, spotHint } from '../model.js';
+import { addEvent, undo, onCourt, currentQuarter, quarterLabel, playerById, PLAY_LABELS, SHOT_TYPES, ZONE_LABELS, replaceEvent, zoneOf, spotFits, spotHint, clockNow } from '../model.js';
 import { score, teamFouls, timeouts, boxScore, shotChart } from '../stats.js';
 import { courtSvg, spotFromClick, zoneMapSvg, densityOverlaySvg, drawDensity, FG_LEGEND } from './court.js';
 
@@ -201,7 +201,8 @@ export function renderGame(root) {
     const g = addEvent(game, { q, team: 'own', type: 'QEND' });
     if (finish) {
       if (s.own === s.opp && !(await ask('同点です。延長に入らずに試合終了にしますか？', { ok: '試合終了' }))) return;
-      setGame({ ...g, status: 'final' }, { rerender: false });
+      // スコアシートの終了時間は、試合終了（第4Q、延長があれば最後のQ）を押した時刻
+      setGame({ ...g, status: 'final', info: { ...g.info, endTime: clockNow() } }, { rerender: false });
       state.store.setCurrentGameId(null);
       return showScreen('review');
     }
@@ -251,6 +252,7 @@ export function renderGame(root) {
       } }, SHOT_MODES.map(([v, label]) => h('option', { value: v, selected: v === shotMode }, label))),
       hasPlaced ? h('button', { class: 'btn', onclick: () => openHeatmap(game, q) }, 'シュート図') : null,
       h('button', { class: 'btn', onclick: () => { selected = null; showScreen('scoresheet', { from: 'game' }); } }, 'スコアシート'),
+      h('button', { class: 'btn', title: '使い方', onclick: () => { selected = null; showScreen('help', { from: 'game', topic: 'plays' }); } }, '？'),
       h('button', { class: 'btn undo', onclick: doUndo, disabled: !game.events.length }, '↶ 取り消し')),
     h('div', { class: 'game-grid' },
       teamPanel('own', teamName),

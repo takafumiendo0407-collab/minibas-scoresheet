@@ -6,6 +6,9 @@ import { renderGame } from './ui/game.js';
 import { renderReview } from './ui/review.js';
 import { renderScoresheet } from './ui/scoresheet.js';
 import { renderShotFill } from './ui/shotfill.js';
+import { renderAnalysis } from './ui/analysis.js';
+import { renderSeason } from './ui/season.js';
+import { renderHelp } from './ui/help.js';
 
 registerScreen('home', renderHome);
 registerScreen('roster', renderRoster);
@@ -16,6 +19,9 @@ registerScreen('game', renderGame);
 registerScreen('review', renderReview);
 registerScreen('scoresheet', renderScoresheet);
 registerScreen('shotfill', renderShotFill);
+registerScreen('analysis', renderAnalysis);
+registerScreen('season', renderSeason);
+registerScreen('help', renderHelp);
 
 mount(document.getElementById('app'));
 
