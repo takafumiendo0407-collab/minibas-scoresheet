@@ -3,6 +3,7 @@
 // 図にはエリアの番号だけを薄く描き、エリア別の数字は図の外（表）に出す（印と重なって読みにくくなるため）
 
 import { zoneOf } from '../model.js';
+import { h } from './dom.js';
 
 export const COURT_W = 300;
 export const COURT_H = 280;
@@ -177,4 +178,26 @@ export function courtSvg({ points = [], type = null } = {}) {
       : `<g stroke="#b91c1c" stroke-width="2.5" stroke-linecap="round"><line x1="${f(x - 5)}" y1="${f(y - 5)}" x2="${f(x + 5)}" y2="${f(y + 5)}"/><line x1="${f(x + 5)}" y1="${f(y - 5)}" x2="${f(x - 5)}" y2="${f(y + 5)}"/></g>`;
   }
   return `<svg class="court-svg" viewBox="0 0 ${COURT_W} ${COURT_H}" xmlns="http://www.w3.org/2000/svg">${body}</svg>`;
+}
+
+// ヒートマップ（打った場所の多さ）の図と凡例。シュート図の隣に並べて使う
+export function heatPanel(points, title = 'ヒートマップ（打った場所）') {
+  const canvas = h('canvas', { width: 600, height: 560 });
+  drawDensity(canvas, points);
+  const lines = h('div', { class: 'heat-lines' });
+  lines.innerHTML = densityOverlaySvg(points);
+  return h('div', { class: 'shot-pane' },
+    title ? h('h3', {}, title) : null,
+    h('div', { class: 'heat-court dark' }, canvas, lines),
+    h('div', { class: 'dens-legend' }, h('span', {}, '少ない'), h('b'), h('span', {}, '多い'), h('span', { class: 'muted' }, '　○成功　×失敗')));
+}
+
+// エリア別の成功率の図と凡例
+export function zonePanel(chart, title = 'エリア別の成功率') {
+  const court = h('div', { class: 'heat-court' });
+  court.innerHTML = zoneMapSvg(chart);
+  return h('div', { class: 'shot-pane' },
+    title ? h('h3', {}, title) : null,
+    court,
+    h('div', { class: 'fg-legend' }, FG_LEGEND.map(([v, color]) => h('span', { style: { background: color } }, h('i', {}, v))), h('em', {}, '100 (%)')));
 }

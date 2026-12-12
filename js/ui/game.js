@@ -3,7 +3,7 @@ import { h, toast, ask } from './dom.js';
 import { state, showScreen, setGame } from './app.js';
 import { addEvent, undo, onCourt, currentQuarter, quarterLabel, playerById, PLAY_LABELS, SHOT_TYPES, ZONE_LABELS, replaceEvent, zoneOf, spotFits, spotHint, clockNow, byNumber } from '../model.js';
 import { score, teamFouls, timeouts, boxScore, shotChart } from '../stats.js';
-import { courtSvg, spotFromClick, zoneMapSvg, densityOverlaySvg, drawDensity, FG_LEGEND } from './court.js';
+import { courtSvg, spotFromClick, zonePanel, heatPanel } from './court.js';
 
 // 記録の版：detail（詳細版：自チームのシュートの場所をコート図で入れる）、simple（簡易版：場所は入れない）
 // mini（ミニコート）：記録はすぐ確定し、余裕があれば記録画面のミニコートを押して直前のシュートに位置を付ける
@@ -38,8 +38,7 @@ let selected = null; // { team, id, where: 'court' | 'bench' }
 // ミニコートで位置を付けられるシュート（直前に記録した自チームのシュートの id。次の記録をしたら消える）
 let pendingShot = null;
 
-// 試合中に開くシュート図。「エリア別の成功率」と「打った場所のヒートマップ」を切り替える
-let heatView = 'zone'; // zone | density（画面を閉じても覚えておく）
+// 試合中に開くシュート図。「エリア別の成功率」と「打った場所のヒートマップ」を横に並べる
 function openHeatmap(game, q) {
   let playerId = '', onlyQ = false;
   const box = h('div', { class: 'modal heat-modal', role: 'dialog', 'aria-modal': 'true' });
@@ -55,21 +54,9 @@ function openHeatmap(game, q) {
     const n = t => evs.filter(e => e.type === t).length;
     const p2 = [n('P2M'), n('P2M') + n('P2X')], p3 = [n('P3M'), n('P3M') + n('P3X')], ft = [n('FTM'), n('FTM') + n('FTX')];
 
-    let view;
-    if (heatView === 'zone') {
-      view = h('div', { class: 'heat-court' });
-      view.innerHTML = zoneMapSvg(c);
-    } else {
-      const canvas = h('canvas', { width: 600, height: 560 });
-      drawDensity(canvas, c.points);
-      const lines = h('div', { class: 'heat-lines' });
-      lines.innerHTML = densityOverlaySvg(c.points);
-      view = h('div', { class: 'heat-court dark' }, canvas, lines);
-    }
-    const tab = (v, label) => h('button', { class: 'heat-tab' + (heatView === v ? ' on' : ''), onclick: () => { heatView = v; draw(); } }, label);
     box.replaceChildren(
       h('div', { class: 'heat-head' },
-        tab('zone', 'エリア別の成功率'), tab('density', 'ヒートマップ'),
+        h('b', {}, 'シュート図'),
         h('div', { class: 'spacer' }),
         h('button', { class: 'btn', onclick: () => overlay.remove() }, '閉じる')),
       h('div', { class: 'heat-filters' },
@@ -78,10 +65,7 @@ function openHeatmap(game, q) {
           players.map(p => h('option', { value: p.id, selected: p.id === playerId }, `#${p.number} ${p.name || ''}`))),
         h('button', { class: 'chip' + (onlyQ ? '' : ' on'), onclick: () => { onlyQ = false; draw(); } }, '全Q'),
         h('button', { class: 'chip' + (onlyQ ? ' on' : ''), onclick: () => { onlyQ = true; draw(); } }, quarterLabel(q) + 'だけ')),
-      view,
-      heatView === 'zone'
-        ? h('div', { class: 'fg-legend' }, FG_LEGEND.map(([v, color]) => h('span', { style: { background: color } }, h('i', {}, v))), h('em', {}, '100 (%)'))
-        : h('div', { class: 'dens-legend' }, h('span', {}, '少ない'), h('b'), h('span', {}, '多い'), h('span', { class: 'muted' }, '　○成功　×失敗')),
+      h('div', { class: 'shot-pair' }, zonePanel(c), heatPanel(c.points)),
       h('table', { class: 'stats heat-stats' }, h('tbody', {},
         h('tr', {}, h('th', {}, 'FG（2P＋3P）'), h('td', {}, pctText(p2[0] + p3[0], p2[1] + p3[1]))),
         h('tr', {}, h('th', {}, '2P'), h('td', {}, pctText(...p2))),
@@ -110,7 +94,8 @@ export function describe(game, e) {
   if (e.type === 'LINEUP') return `${side} メンバー決定`;
   if (e.type === 'QEND') return 'クォーター終了';
   const where = SHOT_TYPES.includes(e.type) && ZONE_LABELS[e.zone] ? `（${ZONE_LABELS[e.zone]}）` : '';
-  return `${side} #${p?.number ?? '?'} ${PLAY_LABELS[e.type]}${where}`;
+  const foul = e.type === 'PF' && e.foulType && e.foulType !== 'P' ? `（${e.foulType === 'O' ? 'オフェンス' : e.foulType}）` : '';
+  return `${side} #${p?.number ?? '?'} ${PLAY_LABELS[e.type]}${where}${foul}`;
 }
 
 export function renderGame(root) {

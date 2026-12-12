@@ -3,10 +3,10 @@ import { h, toast, ask } from './dom.js';
 import { state, showScreen, setGame } from './app.js';
 import { PLAY_TYPES, PLAY_LABELS, SHOT_TYPES, SHOT_ZONES, ZONE_LABELS, spotFits, removeEvent, replaceEvent, undo, quarterLabel, ownShots, hasSpot, nextUnplacedShot, insertEventAfter, onCourt, playerById, byNumber } from '../model.js';
 import { boxScore, quarterScores, score, pct, shotChart } from '../stats.js';
-import { courtSvg } from './court.js';
+import { courtSvg, heatPanel } from './court.js';
 import { sendGame } from '../sync.js';
 import { describe, pickShotSpot } from './game.js';
-import { FOUL_TYPES, addEventAfter, editSpot, changeType } from './eventedit.js';
+import { FOUL_TYPES, addEventAfter, editSpot, changeType, setFoulType } from './eventedit.js';
 
 
 export function statsTable(game, team) {
@@ -64,8 +64,10 @@ function shotSection(game, teamName, playerId) {
     h('select', { onchange: ev => showScreen('review', { ...state.params, shotPlayer: ev.target.value }) },
       h('option', { value: '' }, '全員'),
       players.map(p => h('option', { value: p.id, selected: p.id === playerId }, `#${p.number} ${p.name || ''}`))),
-    h('div', { class: 'shot-chart' }, court,
-      h('div', {}, table, h('p', { class: 'muted' }, '● 成功　× 失敗（2P・3P）。点線はエリアの境目です。'))));
+    h('div', { class: 'shot-chart' },
+      h('div', { class: 'shot-pane' }, h('h3', {}, 'シュート図'), court, h('p', { class: 'muted small' }, '● 成功　× 失敗（2P・3P）。点線はエリアの境目です。')),
+      heatPanel(c.points),
+      h('div', {}, table)));
 }
 
 // 簡易版で記録したシュートに、あとから（動画を見ながら）位置を入れる画面へ
@@ -104,7 +106,7 @@ function eventEditor(game) {
             ? h('button', { class: 'btn small spot-btn' + (e.zone ? '' : ' empty'), title: 'コート図で位置を選ぶ', onclick: () => editSpot(e) },
               '位置：' + (e.zone ? ZONE_LABELS[e.zone] : 'なし'))
             : null,
-          e.type === 'PF' ? h('select', { class: 'foul-type', onchange: ev => setGame(replaceEvent(state.game, e.id, { foulType: ev.target.value })) },
+          e.type === 'PF' ? h('select', { class: 'foul-type', onchange: ev => setFoulType(e, ev.target.value) },
             FOUL_TYPES.map(([v, label]) => h('option', { value: v, selected: v === (e.foulType || 'P') }, label))) : null),
         h('td', {}, h('button', { class: 'btn small danger', onclick: async () => { if (await ask('この記録を削除しますか？', { ok: '削除', danger: true })) setGame(removeEvent(state.game, e.id)); } }, '削除')),
         h('td', {}, addBtn(i)));

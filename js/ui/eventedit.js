@@ -1,11 +1,27 @@
 // 記録の修正（振り返りの「記録の一覧」と、試合中のスコアシートで共通に使う）
-import { h, toast } from './dom.js';
+import { h, toast, ask } from './dom.js';
 import { state, setGame } from './app.js';
 import { PLAY_TYPES, PLAY_LABELS, SHOT_TYPES, spotFits, replaceEvent, quarterLabel, insertEventAfter, onCourt, playerById, byNumber } from '../model.js';
 import { describe, pickShotSpot } from './game.js';
 
 // ファウルの種類（スコアシートに書く記号）
-export const FOUL_TYPES = [['P', 'P（パーソナル）'], ['T', 'T（テクニカル）'], ['U', 'U（アンスポーツマンライク）'], ['D', 'D（ディスクォリファイング）']];
+export const FOUL_TYPES = [['P', 'P（パーソナル）'], ['O', 'P（オフェンス・チャージング）'], ['T', 'T（テクニカル）'], ['U', 'U（アンスポーツマンライク）'], ['D', 'D（ディスクォリファイング）']];
+
+// ファウルの種類を変える。オフェンスファウルにしたときは、ターンオーバーも記録するか聞く
+export async function setFoulType(e, foulType) {
+  let g = replaceEvent(state.game, e.id, { foulType });
+  if (foulType === 'O') {
+    const i = g.events.findIndex(x => x.id === e.id);
+    const next = g.events[i + 1];
+    const hasTov = next && next.type === 'TOV' && next.team === e.team && next.playerId === e.playerId;
+    if (!hasTov && (await ask('オフェンスファウルは、ボールを失うのでターンオーバーにもなります。同じ選手のターンオーバーも記録しますか？', { ok: '記録する' }))) {
+      g = insertEventAfter(g, e.id, { team: e.team, playerId: e.playerId, type: 'TOV' });
+      setGame(g);
+      return toast('ターンオーバーも記録しました');
+    }
+  }
+  setGame(g);
+}
 
 // 自チームのシュートは、位置をコート図で直せる
 export async function editSpot(e) {

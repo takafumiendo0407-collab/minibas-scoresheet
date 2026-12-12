@@ -2,7 +2,8 @@
 import { h } from './dom.js';
 import { state, showScreen, openGame } from './app.js';
 import { seasonSummary, seasonPlayers, playerTrend, TREND_METRICS, gameResults, winLossFactors, seasonShotChart } from '../season.js';
-import { zoneMapSvg, FG_LEGEND, densityOverlaySvg, drawDensity } from './court.js';
+import { zonePanel, heatPanel } from './court.js';
+import { byNumber } from '../model.js';
 
 const pctText = v => (v == null ? '-' : (Math.round(v * 1000) / 10).toFixed(1) + '%');
 const one = v => (Math.round(v * 10) / 10).toFixed(1);
@@ -138,25 +139,13 @@ export function renderSeason(root) {
   const shooters = players.filter(p => p.fga);
   const sp = shooters.some(p => p.playerId === params.shotPlayer) ? params.shotPlayer : '';
   const chart = seasonShotChart(games, sp || null);
-  const court = h('div', { class: 'heat-court' });
-  court.innerHTML = zoneMapSvg(chart);
-  // ヒートマップ（打った場所の多さ）。試合中のシュート図と同じ描き方
-  const canvas = h('canvas', { width: 600, height: 560 });
-  drawDensity(canvas, chart.points);
-  const lines = h('div', { class: 'heat-lines' });
-  lines.innerHTML = densityOverlaySvg(chart.points);
-  const heat = h('div', { class: 'heat-court dark' }, canvas, lines);
   const shotBox = chart.points.length
     ? h('div', {},
       h('div', { class: 'heat-filters' },
         h('select', { onchange: e => go({ shotPlayer: e.target.value }) },
           h('option', { value: '' }, '全員'),
           [...shooters].sort(byNumber).map(p => h('option', { value: p.playerId, selected: p.playerId === sp }, `#${p.number} ${p.name || ''}`)))),
-      h('div', { class: 'season-shots' },
-        h('div', {}, h('h3', {}, 'エリア別の成功率'), court,
-          h('div', { class: 'fg-legend season-legend' }, FG_LEGEND.map(([v, color]) => h('span', { style: { background: color } }, h('i', {}, v))), h('em', {}, '100 (%)'))),
-        h('div', {}, h('h3', {}, 'ヒートマップ（打った場所）'), heat,
-          h('div', { class: 'dens-legend' }, h('span', {}, '少ない'), h('b'), h('span', {}, '多い'), h('span', { class: 'muted' }, '　○成功　×失敗')))),
+      h('div', { class: 'shot-pair' }, zonePanel(chart), heatPanel(chart.points)),
       h('p', { class: 'muted small' }, `位置のあるシュート ${chart.points.length}本で集計（位置なし ${chart.none.a}本は含まない）`))
     : h('p', { class: 'muted' }, 'シュートの位置が入った試合がまだありません。');
 

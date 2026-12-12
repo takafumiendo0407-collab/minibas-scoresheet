@@ -9,7 +9,7 @@ import { h, ask, toast } from './dom.js';
 import { state, showScreen, setGame, render } from './app.js';
 import { quarterLabel, currentQuarter, byNumber, PLAY_TYPES, PLAY_LABELS, SHOT_TYPES, ZONE_LABELS, replaceEvent, removeEvent } from '../model.js';
 import { describe } from './game.js';
-import { FOUL_TYPES, addEventAfter, editSpot, changeType } from './eventedit.js';
+import { FOUL_TYPES, addEventAfter, editSpot, changeType, setFoulType } from './eventedit.js';
 import {
   runningScore, quarterScores, score, participation, quarterParticipation, foulMarks, disqualifiedAfter,
   timeoutEvents, periodEnded,
@@ -412,7 +412,7 @@ function editPanel(game) {
         players.map(p => h('option', { value: p.id, selected: p.id === e.playerId }, `${e.team === 'own' ? '自' : '相'} #${p.number}${p.name ? ' ' + p.name : ''}`)))),
       h('label', {}, '種類 ', h('select', { onchange: ev => changeType(e, ev.target.value) },
         PLAY_TYPES.map(t => h('option', { value: t, selected: t === e.type }, PLAY_LABELS[t])))),
-      e.type === 'PF' ? h('label', {}, 'ファウル ', h('select', { onchange: ev => setGame(replaceEvent(state.game, e.id, { foulType: ev.target.value })) },
+      e.type === 'PF' ? h('label', {}, 'ファウル ', h('select', { onchange: ev => setFoulType(e, ev.target.value) },
         FOUL_TYPES.map(([v, label]) => h('option', { value: v, selected: v === (e.foulType || 'P') }, label)))) : null,
       e.team === 'own' && SHOT_TYPES.includes(e.type)
         ? h('button', { class: 'btn small spot-btn' + (e.zone ? '' : ' empty'), onclick: () => editSpot(e) }, '位置：' + (e.zone ? ZONE_LABELS[e.zone] : 'なし')) : null),

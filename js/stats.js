@@ -165,7 +165,9 @@ export function foulMarks(game, team) {
   const out = {};
   game.events.forEach((e, i) => {
     if (e.type !== 'PF' || e.team !== team) return;
-    (out[e.playerId] ||= []).push({ id: e.id, q: e.q, type: e.foulType || 'P', ft: freeThrowsAfter(game, i) });
+    // オフェンスファウル（O）はパーソナルファウルなので、スコアシートには P と書き、フリースローは付かない
+    const offensive = e.foulType === 'O';
+    (out[e.playerId] ||= []).push({ id: e.id, q: e.q, type: offensive ? 'P' : e.foulType || 'P', ...(offensive ? { offensive } : {}), ft: offensive ? 0 : freeThrowsAfter(game, i) });
   });
   return out;
 }
