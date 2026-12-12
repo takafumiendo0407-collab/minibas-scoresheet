@@ -8,7 +8,7 @@
 import { h, ask, toast, promptText } from './dom.js';
 import { state, showScreen, setGame, render } from './app.js';
 import { quarterLabel, currentQuarter, byNumber, PLAY_TYPES, PLAY_LABELS, SHOT_TYPES, ZONE_LABELS, replaceEvent, removeEvent,
-  swapUniform, updatePlayer, swapNumbers, addPlayer, removePlayer, playerUsed } from '../model.js';
+  swapUniform, updatePlayer, swapNumbers, addPlayer, removePlayer, playerUsed, replacePlayer } from '../model.js';
 import { describe } from './game.js';
 import { FOUL_TYPES, addEventAfter, editSpot, changeType, setFoulType } from './eventedit.js';
 import {
@@ -386,7 +386,7 @@ const RECENT = 20;
 
 function editPanel(game) {
   const i = game.events.findIndex(e => e.id === selectedId);
-  if (i < 0) return h('div', { class: 'ev-panel empty' }, 'スコアシートの印（得点・背番号・ファウル・タイムアウト）か、下の記録を押すと、ここで直せます。選手の名前・背番号の欄を押すと、選手の登録を直せます。');
+  if (i < 0) return h('div', { class: 'ev-panel empty' }, 'スコアシートの印（得点・背番号・ファウル・タイムアウト）か、下の記録を押すと、ここで直せます。選手の名前・背番号の欄を押すと、出場選手を直せます（空いている行で足せます）。');
   const e = game.events[i];
   const close = () => { selectedId = null; render(); };
   const del = async () => {
@@ -420,54 +420,95 @@ function editPanel(game) {
     h('div', { class: 'ev-actions' }, addBefore, h('button', { class: 'btn danger', onclick: del }, '削除')));
 }
 
-// ---- 選手の登録を直す（名前・背番号の欄を押す。空いている行を押すと選手を足す） ----
+// ---- 出場選手を直す（名前・背番号の欄を押す。空いている行を押すと出場選手を足す） ----
+// 自チームは選手の名簿から選ぶ（選び間違い・選び忘れ）。相手チームは背番号だけ
 let selectedPlayer = null; // { team, id }（id が空なら足す）
+
+// 名簿の選手の、この試合での番号（ビブスで出ている試合はビブス番号）
+function rosterCandidates(game) {
+  const roster = state.store.getRoster();
+  const bibMode = game.players.own.some(p => {
+    const r = roster.find(x => x.id === p.id);
+    return r && r.bib != null && r.bib !== r.number && p.number === r.bib;
+  });
+  const inGame = new Set(game.players.own.map(p => p.id));
+  return roster.filter(r => !inGame.has(r.id))
+    .map(r => ({ id: r.id, name: r.name || '', number: bibMode && r.bib != null ? r.bib : r.number }))
+    .sort(byNumber);
+}
+
+const plLabel = p => `#${p.number}${p.name ? ' ' + p.name : ''}`;
 
 function playerPanel(game, S) {
   const { team, id } = selectedPlayer;
   const p = id ? game.players[team].find(x => x.id === id) : null;
   const teamName = (S.A.team === team ? S.A : S.B).name;
   const close = () => { selectedPlayer = null; render(); };
+  const done = (g, msg) => { selectedPlayer = null; setGame(g); toast(msg); };
+  const errMsg = r => (r.error === 'number' ? '背番号は 0〜99 か 00 で入れてください'
+    : r.error === 'dup' ? `#${r.other.number} は、もう出場選手にいます` : 'その選手は、もう出場選手にいます');
+
+  // 背番号・名前を手で直す／名簿にいない選手を足す
   const num = h('input', { type: 'text', inputmode: 'numeric', maxlength: 2, class: 'num-input', value: p ? p.number : '' });
   const name = team === 'own' ? h('input', { type: 'text', class: 'pl-name', value: p?.name || '', placeholder: '名前（なくてもよい）' }) : null;
-  const save = async () => {
+  const saveManual = async () => {
     const r = p ? updatePlayer(state.game, team, p.id, { number: num.value, name: name?.value })
       : addPlayer(state.game, team, { number: num.value, name: name?.value });
-    if (r.error === 'number') return toast('背番号は 0〜99 か 00 で入れてください', 'error');
-    if (r.error === 'dup') {
-      if (!p) return toast(`#${r.other.number} はもう登録されています`, 'error');
+    if (r.error === 'dup' && p) {
       if (!(await ask(`#${r.other.number} は、ほかの選手の番号です。#${p.number} と #${r.other.number} の番号を入れ替えますか？（記録はそのままで、背番号だけが入れ替わります）`, { ok: '入れ替える' }))) return;
       let g = swapNumbers(state.game, team, p.id, r.other.id);
       if (name) g = updatePlayer(g, team, p.id, { number: r.other.number, name: name.value }).game;
-      selectedPlayer = null;
-      setGame(g);
-      return toast('背番号を入れ替えました');
+      return done(g, '背番号を入れ替えました');
     }
-    selectedPlayer = null;
-    setGame(r.game);
-    toast(p ? '登録を直しました' : `#${r.player.number} を足しました`);
+    if (r.error) return toast(errMsg(r), 'error');
+    done(r.game, p ? '直しました' : `#${r.player.number} を出場選手に足しました`);
   };
+  const manualForm = h('div', {},
+    h('div', { class: 'ev-fields' }, h('label', {}, '背番号 ', num), name ? h('label', {}, '名前 ', name) : null),
+    h('div', { class: 'ev-actions' }, h('button', { class: 'btn primary', onclick: saveManual }, p ? '保存' : '足す')));
+
+  // 名簿から選ぶ（自チームだけ）
+  const cands = team === 'own' ? rosterCandidates(game) : [];
+  const pick = async c => {
+    if (p) {
+      if (!(await ask(`${plLabel(p)} を ${plLabel(c)} に替えますか？　${plLabel(p)} の記録（得点・ファウル・出場など）は、すべて ${plLabel(c)} に付け替わります。`, { ok: '替える' }))) return;
+      const r = replacePlayer(state.game, team, p.id, c);
+      if (r.error) return toast(errMsg(r), 'error');
+      return done(r.game, `${plLabel(c)} に替えました`);
+    }
+    const r = addPlayer(state.game, team, c);
+    if (r.error) return toast(errMsg(r), 'error');
+    done(r.game, `${plLabel(c)} を出場選手に足しました`);
+  };
+  const candBox = team !== 'own' ? null
+    : h('div', {},
+      h('div', { class: 'muted small' }, p ? `ほかの選手に替える（選び間違えたとき）` : '名簿から選ぶ'),
+      cands.length
+        ? h('div', { class: 'pl-cands' }, cands.map(c => h('button', { class: 'chip', onclick: () => pick(c) }, plLabel(c))))
+        : h('p', { class: 'muted small' }, '名簿の選手は、全員が出場選手になっています。'));
+
   const used = p && playerUsed(game, p.id);
   const del = async () => {
-    if (!(await ask(`#${p.number}${p.name ? ' ' + p.name : ''} を、この試合の登録から外しますか？`, { ok: '外す', danger: true }))) return;
+    if (!(await ask(`${plLabel(p)} を、この試合の出場選手から外しますか？`, { ok: '外す', danger: true }))) return;
     const r = removePlayer(state.game, team, p.id);
     if (r.error) return toast('記録に出てくる選手は外せません', 'error');
-    selectedPlayer = null;
-    setGame(r.game);
-    toast('登録から外しました');
+    done(r.game, '出場選手から外しました');
   };
+
+  let body;
+  if (team === 'own' && p) {
+    body = [candBox, h('details', { class: 'pl-more' }, h('summary', {}, '背番号・名前を直す'), manualForm)];
+  } else if (team === 'own') {
+    body = [candBox, h('details', { class: 'pl-more' }, h('summary', {}, '名簿にいない選手を足す'), manualForm)];
+  } else {
+    body = [h('p', { class: 'muted small' }, p ? '背番号を直すと、この選手の記録は、そのまま新しい番号で書き直されます。' : '出場選手に足す背番号を入れてください。'), manualForm];
+  }
   return h('div', { class: 'ev-panel' },
-    h('div', { class: 'ev-title' }, h('b', {}, p ? `選手の登録を直す（${teamName}）` : `選手を足す（${teamName}）`), h('button', { class: 'btn small', onclick: close }, '閉じる')),
-    h('div', { class: 'ev-fields' },
-      h('label', {}, '背番号 ', num),
-      name ? h('label', {}, '名前 ', name) : null),
-    h('p', { class: 'muted small' }, p
-      ? '背番号を直すと、この選手の得点・ファウルなどの記録は、そのまま新しい番号で書き直されます。'
-      : '登録し忘れた選手を足します。' + (team === 'opp' ? '相手チームは名前を記録しません。' : '')),
-    h('div', { class: 'ev-actions' },
-      p ? h('button', { class: 'btn danger', disabled: used, title: used ? '記録に出てくる選手は外せません' : null, onclick: del }, '登録から外す') : null,
-      h('button', { class: 'btn primary', onclick: save }, p ? '保存' : '足す')),
-    used ? h('p', { class: 'muted small' }, '記録に出てくる選手は、登録から外せません（番号を直すことはできます）。') : null);
+    h('div', { class: 'ev-title' }, h('b', {}, p ? `出場選手 ${plLabel(p)}（${teamName}）` : `出場選手を足す（${teamName}）`), h('button', { class: 'btn small', onclick: close }, '閉じる')),
+    body,
+    p ? h('div', { class: 'ev-actions' },
+      h('button', { class: 'btn danger', disabled: used, onclick: del }, '出場選手から外す')) : null,
+    used ? h('p', { class: 'muted small' }, (team === 'own' ? '記録に出てくる選手は外せません。選び間違えたときは「ほかの選手に替える」を使ってください。' : '記録に出てくる選手は外せません（背番号は直せます）。')) : null);
 }
 
 // ユニホームの濃淡を入れ替える（スコアシートの上側と下側が入れ替わる）

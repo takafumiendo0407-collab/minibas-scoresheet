@@ -425,3 +425,7 @@ table.events .spot-btn.empty { color: #9ca3af; border-style: dashed; }
 .shot-pane h3 { margin: 4px 0 8px; font-size: 15px; }
 .shot-pane .fg-legend { justify-content: flex-start; margin-top: 20px; }
 @media (max-width: 700px) { .shot-pair { grid-template-columns: 1fr; } }
+.pl-cands { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
+.pl-cands .chip { min-height: 40px; cursor: pointer; }
+.pl-more { margin: 6px 0; }
+.pl-more summary { cursor: pointer; color: #2563eb; font-size: 14px; }

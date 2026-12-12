@@ -250,15 +250,16 @@ export function swapNumbers(game, team, idA, idB) {
   return withPlayers(game, team, list);
 }
 
-// 選手を足す（登録し忘れ）。相手チームは名前を持たない
-export function addPlayer(game, team, { number, name }) {
+// 出場選手を足す（選び忘れ）。名簿の選手を足すときは id を渡す。相手チームは名前を持たない
+export function addPlayer(game, team, { number, name, id: givenId }) {
   const n = normNumber(number);
   if (n === null) return { error: 'number' };
   const other = game.players[team].find(p => p.number === n);
   if (other) return { error: 'dup', other };
   const ids = new Set([...game.players.own, ...game.players.opp].map(p => p.id));
-  let id = team === 'opp' ? 'opp-' + n : 'g-' + newId();
-  for (let k = 2; ids.has(id); k++) id = (team === 'opp' ? 'opp-' + n : 'g-' + newId()) + '-' + k;
+  if (givenId && ids.has(givenId)) return { error: 'already' };
+  let id = givenId || (team === 'opp' ? 'opp-' + n : 'g-' + newId());
+  for (let k = 2; !givenId && ids.has(id); k++) id = (team === 'opp' ? 'opp-' + n : 'g-' + newId()) + '-' + k;
   const p = team === 'own' ? { id, name: String(name || '').trim(), number: n } : { id, number: n };
   return { game: withPlayers(game, team, [...game.players[team], p]), player: p };
 }
@@ -267,4 +268,25 @@ export function addPlayer(game, team, { number, name }) {
 export function removePlayer(game, team, id) {
   if (playerUsed(game, id)) return { error: 'used' };
   return { game: withPlayers(game, team, game.players[team].filter(p => p.id !== id)) };
+}
+
+// 出場選手をほかの選手に替える（選び間違い）。その選手の記録は、すべて新しい選手に付け替える
+export function replacePlayer(game, team, oldId, newPlayer) {
+  const n = normNumber(newPlayer.number);
+  if (n === null) return { error: 'number' };
+  if ([...game.players.own, ...game.players.opp].some(p => p.id === newPlayer.id)) return { error: 'already' };
+  const other = game.players[team].find(p => p.id !== oldId && p.number === n);
+  if (other) return { error: 'dup', other };
+  const np = team === 'own' ? { id: newPlayer.id, name: newPlayer.name || '', number: n } : { id: newPlayer.id, number: n };
+  const swap = id => (id === oldId ? np.id : id);
+  const events = game.events.map(e => {
+    const x = { ...e };
+    if ('playerId' in x) x.playerId = swap(x.playerId);
+    if ('inId' in x) x.inId = swap(x.inId);
+    if ('outId' in x) x.outId = swap(x.outId);
+    if (x.players) x.players = x.players.map(swap);
+    return x;
+  });
+  const g = withPlayers(game, team, game.players[team].map(p => (p.id === oldId ? np : p)));
+  return { game: { ...g, events } };
 }
