@@ -1,7 +1,7 @@
 // 試合中の入力画面
 import { h, toast, ask } from './dom.js';
 import { state, showScreen, setGame } from './app.js';
-import { addEvent, undo, onCourt, currentQuarter, quarterLabel, playerById, PLAY_LABELS, SHOT_TYPES, ZONE_LABELS, replaceEvent, zoneOf, spotFits, spotHint, clockNow } from '../model.js';
+import { addEvent, undo, onCourt, currentQuarter, quarterLabel, playerById, PLAY_LABELS, SHOT_TYPES, ZONE_LABELS, replaceEvent, zoneOf, spotFits, spotHint, clockNow, byNumber } from '../model.js';
 import { score, teamFouls, timeouts, boxScore, shotChart } from '../stats.js';
 import { courtSvg, spotFromClick, zoneMapSvg, densityOverlaySvg, drawDensity, FG_LEGEND } from './court.js';
 
@@ -10,11 +10,13 @@ import { courtSvg, spotFromClick, zoneMapSvg, densityOverlaySvg, drawDensity, FG
 const SHOT_MODES = [['simple', '簡易版'], ['mini', 'ミニコート（あとで押せる）'], ['detail', '詳細版（毎回コート図）']];
 
 // シュートの場所を聞く。{zone, x, y}、場所なしは {}、キャンセルは null
-export function pickShotSpot(title, type) {
+// current：いまの位置（{x, y}。輪で囲んで見せる）、noneLabel：「場所なし」ボタンの文字
+export function pickShotSpot(title, type, { current = null, noneLabel = '場所なしで記録' } = {}) {
   return new Promise(resolve => {
     const close = v => { overlay.remove(); resolve(v); };
     const body = h('div', { class: 'shot-court' });
-    body.innerHTML = courtSvg({ type });
+    const points = current && current.x != null ? [{ x: current.x, y: current.y, made: type === 'P2M' || type === 'P3M', current: true }] : [];
+    body.innerHTML = courtSvg({ type, points });
     body.firstChild.addEventListener('click', ev => {
       const spot = spotFromClick(ev);
       if (!spotFits(type, spot.x, spot.y)) return toast(spotHint(type), 'error');
@@ -26,7 +28,7 @@ export function pickShotSpot(title, type) {
         body,
         h('div', { class: 'modal-actions' },
           h('button', { class: 'btn big', onclick: () => close(null) }, 'キャンセル'),
-          h('button', { class: 'btn big', onclick: () => close({}) }, '場所なしで記録'))));
+          h('button', { class: 'btn big', onclick: () => close({}) }, noneLabel))));
     document.body.append(overlay);
   });
 }
@@ -43,7 +45,7 @@ function openHeatmap(game, q) {
   const box = h('div', { class: 'modal heat-modal', role: 'dialog', 'aria-modal': 'true' });
   const overlay = h('div', { class: 'modal-overlay', onclick: ev => { if (ev.target === overlay) overlay.remove(); } }, box);
   const shooters = new Set(game.events.filter(e => e.team === 'own' && SHOT_TYPES.includes(e.type)).map(e => e.playerId));
-  const players = [...game.players.own].sort((a, b) => a.number - b.number).filter(p => shooters.has(p.id));
+  const players = [...game.players.own].sort(byNumber).filter(p => shooters.has(p.id));
   const pctText = (m, a) => (a ? (Math.round((m / a) * 1000) / 10).toFixed(1) + '%' : '-') + `（${m}/${a}）`;
   const draw = () => {
     const evs = game.events.filter(e => e.team === 'own' && (!onlyQ || e.q === q) && (!playerId || e.playerId === playerId));
@@ -165,8 +167,8 @@ export function renderGame(root) {
 
   const teamPanel = (team, title) => {
     const court = onCourt(game, team);
-    const players = [...game.players[team]].sort((a, b) => a.number - b.number);
-    const onCourtPlayers = court.map(id => players.find(p => p.id === id)).filter(Boolean).sort((a, b) => a.number - b.number);
+    const players = [...game.players[team]].sort(byNumber);
+    const onCourtPlayers = court.map(id => players.find(p => p.id === id)).filter(Boolean).sort(byNumber);
     const bench = players.filter(p => !court.includes(p.id));
     return h('section', { class: 'team-panel ' + team },
       h('div', { class: 'team-head' }, h('strong', {}, title),

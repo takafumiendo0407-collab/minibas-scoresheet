@@ -7,7 +7,7 @@
 //   ファウル：記号（P/T/U/D）の右下にフリースローの本数。第2Q後に使った枠と未使用の枠の間に太線。試合後は未使用の枠に横線。
 import { h } from './dom.js';
 import { state, showScreen } from './app.js';
-import { quarterLabel, currentQuarter } from '../model.js';
+import { quarterLabel, currentQuarter, byNumber } from '../model.js';
 import {
   runningScore, quarterScores, score, participation, quarterParticipation, foulMarks, disqualifiedAfter,
   timeoutMarks, periodEnded,
@@ -147,7 +147,7 @@ const winnerOf = (game, S) => {
 
 function miniTeam(game, side, letter) {
   const team = side.team;
-  const players = [...game.players[team]].sort((a, b) => a.number - b.number);
+  const players = [...game.players[team]].sort(byNumber);
   const qp = quarterParticipation(game, team);
   const fouls = foulMarks(game, team);
   const to = timeoutMarks(game)[team];
@@ -269,7 +269,7 @@ function miniSheet(game, S) {
 
 function generalTeam(game, side, letter) {
   const team = side.team;
-  const players = [...game.players[team]].sort((a, b) => a.number - b.number);
+  const players = [...game.players[team]].sort(byNumber);
   const part = participation(game, team);
   const fouls = foulMarks(game, team);
   const to = timeoutMarks(game)[team];

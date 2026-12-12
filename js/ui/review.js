@@ -1,7 +1,7 @@
 // 試合後の振り返り画面と記録の修正
 import { h, toast, ask } from './dom.js';
 import { state, showScreen, setGame } from './app.js';
-import { PLAY_TYPES, PLAY_LABELS, SHOT_TYPES, SHOT_ZONES, removeEvent, replaceEvent, undo, quarterLabel, ownShots, hasSpot, nextUnplacedShot, insertEventAfter, onCourt, playerById } from '../model.js';
+import { PLAY_TYPES, PLAY_LABELS, SHOT_TYPES, SHOT_ZONES, ZONE_LABELS, spotFits, removeEvent, replaceEvent, undo, quarterLabel, ownShots, hasSpot, nextUnplacedShot, insertEventAfter, onCourt, playerById, byNumber } from '../model.js';
 import { boxScore, quarterScores, score, pct, shotChart } from '../stats.js';
 import { courtSvg } from './court.js';
 import { sendGame } from '../sync.js';
@@ -11,7 +11,7 @@ import { describe, pickShotSpot } from './game.js';
 const FOUL_TYPES = [['P', 'P（パーソナル）'], ['T', 'T（テクニカル）'], ['U', 'U（アンスポーツマンライク）'], ['D', 'D（ディスクォリファイング）']];
 
 export function statsTable(game, team) {
-  const rows = boxScore(game, team).sort((a, b) => a.number - b.number);
+  const rows = boxScore(game, team).sort(byNumber);
   const sum = k => rows.reduce((a, r) => a + r[k], 0);
   const cols = [
     ['#', r => r.number], ['名前', r => r.name], ['出場Q', r => r.quarters.map(quarterLabelShort).join(' ')],
@@ -51,7 +51,7 @@ function shotSection(game, teamName, playerId) {
   if (!total) return null;
   const c = shotChart(game, 'own', playerId || null);
   const shooters = new Set(game.events.filter(e => e.team === 'own' && e.zone && SHOT_TYPES.includes(e.type)).map(e => e.playerId));
-  const players = [...game.players.own].sort((a, b) => a.number - b.number).filter(p => shooters.has(p.id));
+  const players = [...game.players.own].sort(byNumber).filter(p => shooters.has(p.id));
   const court = h('div', { class: 'shot-court-view' });
   court.innerHTML = courtSvg({ points: c.points });
   const row = (label, z) => h('tr', { class: z.a ? '' : 'dnp' }, h('th', {}, label), h('td', {}, `${z.m}/${z.a}`), h('td', {}, pct(z.m, z.a)));
@@ -91,7 +91,7 @@ function chooseNewEvent(game, index) {
     const draw = () => {
       // その時点でコートにいた選手を先に、ほかの選手は後ろに薄く並べる
       const court = onCourt(game, team, index + 1);
-      const players = [...game.players[team]].sort((a, b) => a.number - b.number);
+      const players = [...game.players[team]].sort(byNumber);
       const ordered = [...players.filter(p => court.includes(p.id)), ...players.filter(p => !court.includes(p.id))];
       if (playerId && !players.some(p => p.id === playerId)) playerId = null;
       box.replaceChildren(
@@ -138,8 +138,22 @@ async function addEventAfter(index) {
 
 function eventEditor(game) {
   const editable = e => PLAY_TYPES.includes(e.type);
-  // 詳細版で場所を入れた試合だけ、エリアを直せるようにする
-  const hasZones = game.events.some(e => e.zone);
+  // 自チームのシュートは、位置をコート図で直せる
+  const editSpot = async e => {
+    const p = playerById(state.game, e.playerId);
+    const spot = await pickShotSpot(`#${p?.number} ${PLAY_LABELS[e.type]}`, e.type, { current: e, noneLabel: '位置を消す' });
+    if (spot == null) return;
+    setGame(replaceEvent(state.game, e.id, { zone: spot.zone || null, x: spot.x ?? null, y: spot.y ?? null }));
+  };
+  // 種類を2P⇔3Pに変えて、いまの位置が合わなくなったら、位置を消して知らせる
+  const changeType = (e, type) => {
+    const patch = { type };
+    if (SHOT_TYPES.includes(type) && e.x != null && !spotFits(type, e.x, e.y)) {
+      Object.assign(patch, { zone: null, x: null, y: null });
+      toast('種類に合わない位置だったので、位置を消しました。「位置」から入れ直してください');
+    }
+    setGame(replaceEvent(state.game, e.id, patch));
+  };
   const addBtn = i => h('button', { class: 'btn small add-after', title: 'この後ろに記録を足す', onclick: () => addEventAfter(i) }, '＋ この後に追加');
   return h('table', { class: 'events' },
     h('thead', {}, h('tr', {}, h('th', {}, '順'), h('th', {}, 'Q'), h('th', {}, '内容'), h('th', {}, '選手'), h('th', {}, '種類'), h('th', {}), h('th', {}))),
@@ -151,16 +165,17 @@ function eventEditor(game) {
             : null),
           h('td', {}, addBtn(i)));
       }
-      const players = [...game.players[e.team]].sort((a, b) => a.number - b.number);
+      const players = [...game.players[e.team]].sort(byNumber);
       return h('tr', {},
         h('td', {}, i + 1), h('td', {}, quarterLabel(e.q)), h('td', {}, describe(game, e)),
         h('td', {}, h('select', { onchange: ev => setGame(replaceEvent(state.game, e.id, { playerId: ev.target.value })) },
           players.map(p => h('option', { value: p.id, selected: p.id === e.playerId }, `${e.team === 'own' ? '自' : '相'} #${p.number}`)))),
-        h('td', {}, h('select', { onchange: ev => setGame(replaceEvent(state.game, e.id, { type: ev.target.value })) },
+        h('td', {}, h('select', { onchange: ev => changeType(e, ev.target.value) },
           PLAY_TYPES.map(t => h('option', { value: t, selected: t === e.type }, PLAY_LABELS[t]))),
-          hasZones && e.team === 'own' && SHOT_TYPES.includes(e.type) ? h('select', { class: 'foul-type', onchange: ev => setGame(replaceEvent(state.game, e.id, { zone: ev.target.value || null, x: null, y: null })) },
-            h('option', { value: '' }, '場所なし'),
-            SHOT_ZONES.map(([v, label]) => h('option', { value: v, selected: v === e.zone }, label))) : null,
+          e.team === 'own' && SHOT_TYPES.includes(e.type)
+            ? h('button', { class: 'btn small spot-btn' + (e.zone ? '' : ' empty'), title: 'コート図で位置を選ぶ', onclick: () => editSpot(e) },
+              '位置：' + (e.zone ? ZONE_LABELS[e.zone] : 'なし'))
+            : null,
           e.type === 'PF' ? h('select', { class: 'foul-type', onchange: ev => setGame(replaceEvent(state.game, e.id, { foulType: ev.target.value })) },
             FOUL_TYPES.map(([v, label]) => h('option', { value: v, selected: v === (e.foulType || 'P') }, label))) : null),
         h('td', {}, h('button', { class: 'btn small danger', onclick: async () => { if (await ask('この記録を削除しますか？', { ok: '削除', danger: true })) setGame(removeEvent(state.game, e.id)); } }, '削除')),

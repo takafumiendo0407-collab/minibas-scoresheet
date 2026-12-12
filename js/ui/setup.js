@@ -2,11 +2,12 @@
 import { h, toast, ask, promptText } from './dom.js';
 import { defaultSeasonName } from '../store.js';
 import { state, showScreen, setGame, openGame } from './app.js';
-import { createGame, parseNumbers, needsLineup } from '../model.js';
+import { createGame, parseNumbers, needsLineup, normNumber, byNumber } from '../model.js';
 import { score } from '../stats.js';
 import { APP_VERSION } from '../version.js';
 
-const MAX_PLAYERS = 15;
+// 公式戦の登録は15人まで。練習試合などでは、確かめたうえでそれ以上も使える
+const OFFICIAL_MAX = 15;
 // ミニバスは基本15人登録で、背番号は4〜18
 const DEFAULT_NUMBERS = Array.from({ length: 15 }, (_, i) => i + 4);
 
@@ -121,22 +122,25 @@ export function renderRoster(root) {
 
   const draw = () => {
     body.replaceChildren(...rows.map((p, i) => h('tr', {},
-      h('td', {}, h('input', { type: 'number', inputmode: 'numeric', class: 'num-input', value: p.number ?? '', oninput: e => { p.number = e.target.value === '' ? '' : Number(e.target.value); } })),
+      h('td', {}, h('input', { type: 'text', inputmode: 'numeric', maxlength: 2, class: 'num-input', value: p.number ?? '', oninput: e => { p.number = e.target.value.trim(); } })),
       h('td', {}, h('input', { type: 'text', value: p.name || '', oninput: e => { p.name = e.target.value; } })),
-      h('td', {}, h('input', { type: 'number', inputmode: 'numeric', class: 'num-input', value: p.bib ?? '', placeholder: '－', oninput: e => { p.bib = e.target.value === '' ? '' : Number(e.target.value); } })),
+      h('td', {}, h('input', { type: 'text', inputmode: 'numeric', maxlength: 2, class: 'num-input', value: p.bib ?? '', placeholder: '－', oninput: e => { p.bib = e.target.value.trim(); } })),
       h('td', {}, h('button', { class: 'btn small danger', onclick: () => { rows.splice(i, 1); draw(); } }, '削除')))));
   };
   draw();
 
   const save = () => {
-    const nums = rows.map(r => r.number).filter(n => n !== '');
-    if (rows.some(r => r.number === '')) return toast('背番号が空の行があります。番号を入れるか、行を削除してください', 'error');
+    if (rows.some(r => String(r.number ?? '').trim() === '')) return toast('背番号が空の行があります。番号を入れるか、行を削除してください', 'error');
+    const nums = rows.map(r => normNumber(r.number));
+    if (nums.some(n => n == null)) return toast('背番号は 0〜99 と 00 で入れてください（3桁は使えません）', 'error');
     if (new Set(nums).size !== nums.length) return toast('背番号が重なっています', 'error');
-    const bibs = rows.map(r => r.bib).filter(n => n !== '' && n != null);
+    const hasBib = r => r.bib !== '' && r.bib != null;
+    const bibs = rows.filter(hasBib).map(r => normNumber(r.bib));
+    if (bibs.some(n => n == null)) return toast('ビブス番号は 0〜99 と 00 で入れてください', 'error');
     if (new Set(bibs).size !== bibs.length) return toast('ビブス番号が重なっています', 'error');
-    store.saveRoster(rows.map(r => {
-      const p = { id: r.id, name: String(r.name || '').trim(), number: Number(r.number) };
-      if (r.bib !== '' && r.bib != null) p.bib = Number(r.bib);
+    store.saveRoster(rows.map((r, i) => {
+      const p = { id: r.id, name: String(r.name || '').trim(), number: nums[i] };
+      if (hasBib(r)) p.bib = normNumber(r.bib);
       return p;
     }));
     toast('保存しました');
@@ -159,12 +163,13 @@ export function renderRoster(root) {
           toast('読み込めませんでした：' + e.message, 'error');
         }
       } }, 'シートから選手を読み込む')),
-    h('p', { class: 'muted' }, '名前は空でも保存できます（番号だけで表示します）。使わない行は削除してください。背番号が変わったときは、ここで番号を書き換えてください。過去の試合の記録は変わりません。'),
+    h('p', { class: 'muted' }, '名前は空でも保存できます（番号だけで表示します）。使わない行は削除してください。背番号は 0〜99 と 00 を入れられ（0 と 00 は別の番号）、15人を超えても登録できます（公式戦で出られるのは15人まで）。背番号が変わったときは、ここで番号を書き換えてください。過去の試合の記録は変わりません。'),
     h('table', { class: 'list' }, h('thead', {}, h('tr', {}, h('th', {}, '背番号'), h('th', {}, '名前'), h('th', {}, 'ビブス番号（任意）'), h('th', {}))), body),
     h('div', { class: 'row-actions' },
       h('button', { class: 'btn', onclick: () => {
-        if (rows.length >= MAX_PLAYERS) return toast(`登録できるのは ${MAX_PLAYERS} 人までです`, 'error');
         rows.push({ id: newPlayerId(), name: '', number: '' }); draw();
+        if (rows.length === OFFICIAL_MAX + 1) toast(`公式戦で出られるのは ${OFFICIAL_MAX} 人までです。試合を始めるときに、出場する選手を選んでください`);
+        body.lastElementChild?.querySelector('input')?.focus();
       } }, '＋ 選手を追加'),
       h('button', { class: 'btn primary', onclick: save }, '保存')));
 }
@@ -201,7 +206,7 @@ export function renderSettings(root) {
 
 export function renderNewGame(root) {
   const { store } = state;
-  const roster = [...store.getRoster()].sort((a, b) => a.number - b.number);
+  const roster = [...store.getRoster()].sort(byNumber);
   const today = new Date();
   const pad = n => String(n).padStart(2, '0');
   const f = {
@@ -235,13 +240,14 @@ export function renderNewGame(root) {
     ` #${numberOf(p)} ${p.name}`)));
   drawChips();
 
-  const start = () => {
+  const start = async () => {
     // この試合で使う番号（ビブスのときはビブス番号。無い選手はユニホームの番号）
     const own = roster.filter(p => f.selected.has(p.id)).map(p => ({ id: p.id, name: p.name, number: numberOf(p) }));
     if (new Set(own.map(p => p.number)).size !== own.length) return toast('この試合の番号が重なっています（ビブス番号を確認してください）', 'error');
     const opp = parseNumbers(f.oppText);
     if (own.length < 5) return toast('自チームの出場選手を5人以上選んでください', 'error');
-    if (own.length > MAX_PLAYERS || opp.length > MAX_PLAYERS) return toast(`各チーム ${MAX_PLAYERS} 人までです`, 'error');
+    if ((own.length > OFFICIAL_MAX || opp.length > OFFICIAL_MAX)
+      && !(await ask(`公式戦は各チーム ${OFFICIAL_MAX} 人までです（自チーム ${own.length} 人・相手 ${opp.length} 人）。練習試合などとして、このまま始めますか？`, { ok: 'このまま始める' }))) return;
     if (opp.length < 5) return toast('相手の背番号を5人以上入れてください', 'error');
     const g = { ...createGame({ date: f.date, tournament: f.tournament.trim(), venue: f.venue.trim(), opponent: f.opponent.trim(), ownPlayers: own, oppNumbers: opp, info }),
       teamId: store.getTeam().id, seasonId: store.getSeason().id };

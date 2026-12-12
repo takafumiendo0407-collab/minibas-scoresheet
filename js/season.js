@@ -1,7 +1,7 @@
 // シーズン集計（いまのチーム・シーズンの、終わった試合をまとめる）。すべて純粋関数。
 import { score, shotChart } from './stats.js';
 import { fourFactors, efficiency } from './analysis.js';
-import { SHOT_ZONES } from './model.js';
+import { SHOT_ZONES, byNumber } from './model.js';
 
 // 日付の古い順（同じ日は記録の古い順）
 export function seasonGames(games) {
@@ -50,7 +50,7 @@ export function seasonPlayers(games) {
   return [...map.values()].map(t => {
     const per = k => (t.games ? t[k] / t.games : 0);
     return { ...t, avg: { pts: per('pts'), reb: per('reb'), ast: per('ast'), stl: per('stl'), tov: per('tov'), eff: per('eff') } };
-  }).sort((a, b) => b.avg.pts - a.avg.pts || a.number - b.number);
+  }).sort((a, b) => b.avg.pts - a.avg.pts || byNumber(a, b));
 }
 
 // 選手の試合ごとの数字（成長グラフ用）。出場しなかった試合は played: false

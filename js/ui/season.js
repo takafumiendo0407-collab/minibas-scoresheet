@@ -99,7 +99,7 @@ export function renderSeason(root) {
   const trendBox = h('div', {},
     h('div', { class: 'heat-filters' },
       h('select', { onchange: e => go({ trendPlayer: e.target.value }) },
-        [...players].sort((a, b) => a.number - b.number).map(p => h('option', { value: p.playerId, selected: p.playerId === tp }, `#${p.number} ${p.name || ''}`))),
+        [...players].sort(byNumber).map(p => h('option', { value: p.playerId, selected: p.playerId === tp }, `#${p.number} ${p.name || ''}`))),
       h('select', { onchange: e => go({ trendMetric: e.target.value }) },
         TREND_METRICS.map(([k, label]) => h('option', { value: k, selected: k === tm }, label)))),
     trend);
@@ -151,7 +151,7 @@ export function renderSeason(root) {
       h('div', { class: 'heat-filters' },
         h('select', { onchange: e => go({ shotPlayer: e.target.value }) },
           h('option', { value: '' }, '全員'),
-          [...shooters].sort((a, b) => a.number - b.number).map(p => h('option', { value: p.playerId, selected: p.playerId === sp }, `#${p.number} ${p.name || ''}`)))),
+          [...shooters].sort(byNumber).map(p => h('option', { value: p.playerId, selected: p.playerId === sp }, `#${p.number} ${p.name || ''}`)))),
       h('div', { class: 'season-shots' },
         h('div', {}, h('h3', {}, 'エリア別の成功率'), court,
           h('div', { class: 'fg-legend season-legend' }, FG_LEGEND.map(([v, color]) => h('span', { style: { background: color } }, h('i', {}, v))), h('em', {}, '100 (%)'))),

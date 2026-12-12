@@ -401,3 +401,6 @@ table.events tr.sys td { color: #6b7280; background: #fafafa; }
 .help-sec p, .help-sec li { font-size: 16px; line-height: 1.8; }
 .help-sec ul { padding-left: 22px; margin: 4px 0 10px; }
 .help-sec h3 { margin: 14px 0 4px; font-size: 16px; color: var(--navy); }
+/* 記録の一覧：シュートの位置ボタン */
+table.events .spot-btn { margin-left: 6px; }
+table.events .spot-btn.empty { color: #9ca3af; border-style: dashed; }

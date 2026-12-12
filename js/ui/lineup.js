@@ -1,7 +1,7 @@
 // クォーター開始時のメンバー選択
 import { h, toast } from './dom.js';
 import { state, showScreen, setGame } from './app.js';
-import { addEvent, undo, onCourt, nextQuarter, quarterLabel, clockNow } from '../model.js';
+import { addEvent, undo, onCourt, nextQuarter, quarterLabel, clockNow, byNumber } from '../model.js';
 import { score } from '../stats.js';
 
 export function renderLineup(root) {
@@ -38,7 +38,7 @@ export function renderLineup(root) {
   const panel = (team, title) => h('section', { class: 'lineup-panel ' + team },
     h('h2', {}, title, ' ', counts[team], h('span', { class: 'spacer' }),
       h('button', { class: 'btn small', onclick: () => clearAll(team) }, '全員外す')),
-    h('div', { class: 'num-grid' }, [...game.players[team]].sort((a, b) => a.number - b.number).map(p => {
+    h('div', { class: 'num-grid' }, [...game.players[team]].sort(byNumber).map(p => {
       const b = h('button', { class: 'pbtn' + (sel[team].has(p.id) ? ' on' : '') },
         h('span', { class: 'pnum' }, p.number), p.name ? h('span', { class: 'pname' }, p.name) : null);
       b.addEventListener('click', () => {

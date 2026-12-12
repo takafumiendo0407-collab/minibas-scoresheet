@@ -1,6 +1,6 @@
 // Google スプレッドシート（Apps Script）への送信と、選手一覧の取得
 import { boxScore, quarterScores, score } from './stats.js';
-import { playerById, ZONE_LABELS } from './model.js';
+import { playerById, ZONE_LABELS, normNumber } from './model.js';
 
 export function buildPayload(game, settings, roster = []) {
   const s = score(game);
@@ -80,8 +80,8 @@ export async function sendGame(game, settings, store, fetchFn = globalThis.fetch
 export async function fetchRoster(settings, fetchFn = globalThis.fetch) {
   const data = await post(settings, { secret: settings.secret, action: 'getRoster', season: settings.season || '' }, fetchFn);
   return (data.roster || []).map(p => {
-    const r = { id: String(p.id), name: String(p.name), number: Number(p.number) };
-    if (p.bib !== '' && p.bib != null) r.bib = Number(p.bib);
+    const r = { id: String(p.id), name: String(p.name), number: normNumber(p.number) ?? Number(p.number) };
+    if (p.bib !== '' && p.bib != null) r.bib = normNumber(p.bib) ?? Number(p.bib);
     return r;
   });
 }

@@ -184,6 +184,18 @@ export function nextQuarter(game) {
 }
 
 // 「4-7, 10 12」「４～６」のような入力を背番号の配列にする（重複なし・昇順）
+// 背番号を整える。0〜99 は数、00 だけは 0 と区別するため文字の '00'。3桁や数字以外は null
+export function normNumber(v) {
+  const s = String(v ?? '').trim().replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+  if (s === '00') return '00';
+  if (!/^\d{1,2}$/.test(s)) return null;
+  return Number(s);
+}
+
+// 背番号の並べ方（00 は 0 の前）
+const numKey = n => (n === '00' ? -0.5 : Number(n));
+export const byNumber = (a, b) => numKey(a.number) - numKey(b.number);
+
 export function parseNumbers(text) {
   const norm = String(text || '')
     .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
@@ -193,8 +205,9 @@ export function parseNumbers(text) {
     const m = part.match(/^(\d+)-(\d+)$/);
     if (m) {
       const [a, b] = [Number(m[1]), Number(m[2])].sort((x, y) => x - y);
-      for (let n = a; n <= b && n - a < 100; n++) set.add(n);
-    } else if (/^\d+$/.test(part)) set.add(Number(part));
+      for (let n = a; n <= Math.min(b, 99); n++) set.add(n);
+    } else if (normNumber(part) != null) set.add(normNumber(part));
   }
-  return [...set].sort((a, b) => a - b);
+  // 00 は 0 の前に並べる
+  return [...set].sort((a, b) => a - b || (a === '00' ? -1 : b === '00' ? 1 : 0));
 }
