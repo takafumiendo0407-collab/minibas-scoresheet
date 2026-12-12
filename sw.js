@@ -1,6 +1,6 @@
 // オフライン用：アプリのファイル一式を版ごとに保存し、保存したものを返す
 // アプリのファイルを変えたら、必ず VERSION を上げること（上げないと iPad は古い版のまま）
-const VERSION = 'v36';
+const VERSION = 'v38';
 const CACHE = 'minibas-scoresheet-' + VERSION;
 const FILES = [
   './', './index.html', './manifest.webmanifest', './icon.svg', './css/style.css',

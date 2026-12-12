@@ -420,6 +420,11 @@ table.events .spot-btn.empty { color: #9ca3af; border-style: dashed; }
 .ev-row.sys { color: #9ca3af; }
 .ev-q { display: inline-block; min-width: 40px; color: #6b7280; }
 @media (max-width: 1100px) { .ss-live-wrap { grid-template-columns: 1fr; } .ss-side { position: static; max-height: none; } }
+/* 狭い画面（iPad の縦など）では、修正パネルがスコアシートの下に回るので、開いたときは画面の下に浮かべる */
+@media (max-width: 1100px) {
+  .ss-side .ev-panel:not(.empty) { position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 50; max-height: 55vh; overflow-y: auto; box-shadow: 0 8px 30px rgba(0, 0, 0, .3); }
+  .ss-live-wrap:has(.ev-panel:not(.empty)) .ss-main { padding-bottom: 55vh; }
+}
 /* シュート図とヒートマップを横に並べる（狭い画面では縦） */
 .shot-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 420px)); gap: 20px; align-items: start; }
 .shot-pane h3 { margin: 4px 0 8px; font-size: 15px; }
@@ -429,3 +434,4 @@ table.events .spot-btn.empty { color: #9ca3af; border-style: dashed; }
 .pl-cands .chip { min-height: 40px; cursor: pointer; }
 .pl-more { margin: 6px 0; }
 .pl-more summary { cursor: pointer; color: #2563eb; font-size: 14px; }
+.pl-cands .chip.on { background: #2563eb; color: #fff; border-color: #2563eb; }

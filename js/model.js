@@ -290,3 +290,58 @@ export function replacePlayer(game, team, oldId, newPlayer) {
   const g = withPlayers(game, team, game.players[team].map(p => (p.id === oldId ? np : p)));
   return { game: { ...g, events } };
 }
+
+// ---- コートに出た選手（メンバー決定・交代）を直す ----
+
+// i 番目より後ろ（そのチームの次のメンバー決定まで）の交代で、a と b を入れ替える。
+// 直した時点でコートにいる選手が a⇔b で入れ替わるので、後ろの交代も合わせないと食い違うため
+function swapLaterSubs(events, i, team, a, b) {
+  const sw = id => (id === a ? b : id === b ? a : id);
+  const out = [...events];
+  for (let k = i + 1; k < out.length; k++) {
+    const e = out[k];
+    if (e.team !== team) continue;
+    if (e.type === 'LINEUP') break;
+    if (e.type === 'SUB') out[k] = { ...e, inId: sw(e.inId), outId: sw(e.outId) };
+  }
+  return out;
+}
+
+// メンバー決定（クォーター最初の5人）を直す
+export function changeLineup(game, lineupId, players) {
+  const i = game.events.findIndex(e => e.id === lineupId);
+  const e = game.events[i];
+  if (!e || e.type !== 'LINEUP') return { error: 'notfound' };
+  if (players.length !== e.players.length || new Set(players).size !== players.length) return { error: 'count' };
+  const removed = e.players.filter(id => !players.includes(id));
+  const added = players.filter(id => !e.players.includes(id));
+  let events = game.events.map(x => (x.id === lineupId ? { ...x, players: [...players] } : x));
+  removed.forEach((a, k) => { events = swapLaterSubs(events, i, e.team, a, added[k]); });
+  return { game: touch(game, events) };
+}
+
+// 交代（入った選手・出た選手）を直す
+export function changeSub(game, subId, { inId, outId }) {
+  const i = game.events.findIndex(e => e.id === subId);
+  const e = game.events[i];
+  if (!e || e.type !== 'SUB') return { error: 'notfound' };
+  const court = onCourt(game, e.team, i);
+  if (inId === outId) return { error: 'same' };
+  if (!court.includes(outId)) return { error: 'outNotOnCourt' };
+  if (court.includes(inId)) return { error: 'inOnCourt' };
+  let events = game.events.map(x => (x.id === subId ? { ...x, inId, outId } : x));
+  if (inId !== e.inId) events = swapLaterSubs(events, i, e.team, e.inId, inId);
+  if (outId !== e.outId) events = swapLaterSubs(events, i, e.team, e.outId, outId);
+  return { game: touch(game, events) };
+}
+
+// コートにいない時間に記録が付いている選手（直したあとの確認用）
+export function offCourtPlays(game, team) {
+  const bad = [];
+  game.events.forEach((e, i) => {
+    if (e.team !== team || !PLAY_TYPES.includes(e.type) || !e.playerId) return;
+    if (!game.events.slice(0, i).some(x => x.team === team && x.type === 'LINEUP')) return;
+    if (!onCourt(game, team, i).includes(e.playerId)) bad.push(e);
+  });
+  return bad;
+}

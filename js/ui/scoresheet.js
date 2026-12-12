@@ -8,7 +8,8 @@
 import { h, ask, toast, promptText } from './dom.js';
 import { state, showScreen, setGame, render } from './app.js';
 import { quarterLabel, currentQuarter, byNumber, PLAY_TYPES, PLAY_LABELS, SHOT_TYPES, ZONE_LABELS, replaceEvent, removeEvent,
-  swapUniform, updatePlayer, swapNumbers, addPlayer, removePlayer, playerUsed, replacePlayer } from '../model.js';
+  swapUniform, updatePlayer, swapNumbers, addPlayer, removePlayer, playerUsed, replacePlayer,
+  onCourt, changeLineup, changeSub, offCourtPlays } from '../model.js';
 import { describe } from './game.js';
 import { FOUL_TYPES, addEventAfter, editSpot, changeType, setFoulType } from './eventedit.js';
 import {
@@ -31,6 +32,13 @@ function sides(game, ownName) {
   return info.uniform === 'dark'
     ? { A: { ...opp, color: '白' }, B: { ...own, color: dark } }
     : { A: { ...own, color: '白' }, B: { ...opp, color: dark } };
+}
+
+// 出場時限の印のもとになった記録（そのQのメンバー決定か、入った交代）。押すとそこを直せる
+function partEventId(game, team, pid, q) {
+  const lu = game.events.find(e => e.team === team && e.type === 'LINEUP' && e.q === q && e.players.includes(pid));
+  if (lu) return lu.id;
+  return game.events.find(e => e.team === team && e.type === 'SUB' && e.q === q && e.inId === pid)?.id ?? null;
 }
 
 // チームファウルの数（延長は第4Qに続けて数える）
@@ -172,7 +180,8 @@ function miniTeam(game, side, letter) {
       [0, 1, 2].map(() => h('td', { class: 'lic' })),
       h('td', { class: 'pname', 'data-pl': `${team}:${p ? p.id : ''}` }, p ? p.name || '' : ''),
       h('td', { class: 'pno', 'data-pl': `${team}:${p ? p.id : ''}` }, p ? p.number : ''),
-      [1, 2, 3, 4].map(q => h('td', { class: 'qp ' + (marks[q] ? qcls(q) : '') }, marks[q] === 'start' ? '／' : marks[q] === 'in' ? '＼' : '')),
+      [1, 2, 3, 4].map(q => h('td', { class: 'qp ' + (marks[q] ? qcls(q) : ''), 'data-ev': marks[q] ? partEventId(game, team, p.id, q) : null },
+        marks[q] === 'start' ? '／' : marks[q] === 'in' ? '＼' : '')),
       foulCells(game, p ? fouls[p.id] : [], !!p));
   });
   const coachRow = (label, name) => h('tr', { class: 'coach' },
@@ -301,7 +310,7 @@ function generalTeam(game, side, letter) {
       h('td', { class: 'lic' }),
       h('td', { class: 'pname', 'data-pl': `${team}:${p ? p.id : ''}` }, p ? p.name || '' : ''),
       h('td', { class: 'pno', 'data-pl': `${team}:${p ? p.id : ''}` }, p ? p.number : ''),
-      h('td', { class: 'pin' }, pin),
+      h('td', { class: 'pin', 'data-ev': m ? partEventId(game, team, p.id, m.q) : null }, pin),
       foulCells(game, p ? fouls[p.id] : [], !!p));
   });
 
@@ -386,7 +395,7 @@ const RECENT = 20;
 
 function editPanel(game) {
   const i = game.events.findIndex(e => e.id === selectedId);
-  if (i < 0) return h('div', { class: 'ev-panel empty' }, 'スコアシートの印（得点・背番号・ファウル・タイムアウト）か、下の記録を押すと、ここで直せます。選手の名前・背番号の欄を押すと、出場選手を直せます（空いている行で足せます）。');
+  if (i < 0) return h('div', { class: 'ev-panel empty' }, 'スコアシートの印（得点・背番号・ファウル・タイムアウト・出場時限）か、下の記録を押すと、ここで直せます。選手の名前・背番号の欄を押すと、出場選手を直せます（空いている行で足せます）。');
   const e = game.events[i];
   const close = () => { selectedId = null; render(); };
   const del = async () => {
@@ -397,13 +406,18 @@ function editPanel(game) {
   };
   const addBefore = i > 0 ? h('button', { class: 'btn', onclick: () => addEventAfter(i - 1, `「${describe(game, e)}」の前に足す`) }, 'この前に記録を足す') : null;
   const head = h('div', { class: 'ev-title' }, h('b', {}, `${quarterLabel(e.q)}　${describe(game, e)}`), h('button', { class: 'btn small', onclick: close }, '閉じる'));
-  if (e.type === 'LINEUP' || e.type === 'QEND') {
+  if (e.type === 'QEND') {
     return h('div', { class: 'ev-panel' }, head,
-      h('p', { class: 'muted small' }, 'メンバー決定とQ終了は、ここでは直せません。直すときは、記録画面の「取り消し」を使ってください。'), h('div', { class: 'ev-actions' }, addBefore));
+      h('p', { class: 'muted small' }, 'Q終了は、ここでは直せません。直すときは、記録画面の「取り消し」を使ってください。'), h('div', { class: 'ev-actions' }, addBefore));
+  }
+  if (e.type === 'LINEUP') return h('div', { class: 'ev-panel' }, head, lineupEditor(game, e), h('div', { class: 'ev-actions' }, addBefore));
+  if (e.type === 'SUB') {
+    return h('div', { class: 'ev-panel' }, head, subEditor(game, e, i),
+      h('div', { class: 'ev-actions' }, addBefore, h('button', { class: 'btn danger', onclick: del }, '削除')));
   }
   if (!PLAY_TYPES.includes(e.type)) {
     return h('div', { class: 'ev-panel' }, head,
-      h('p', { class: 'muted small' }, e.type === 'SUB' ? '交代は削除だけできます（出場の記録が変わります）。' : 'タイムアウトは削除だけできます。'),
+      h('p', { class: 'muted small' }, 'タイムアウトは削除だけできます。'),
       h('div', { class: 'ev-actions' }, addBefore, h('button', { class: 'btn danger', onclick: del }, '削除')));
   }
   const players = [...game.players[e.team]].sort(byNumber);
@@ -522,6 +536,68 @@ async function swapColors(game, ownName) {
   });
   setGame(swapUniform(state.game, color));
   toast('濃淡を入れ替えました');
+}
+
+// ---- コートに出た選手を直す（出場時限の印か、記録の「メンバー決定」「交代」を押す） ----
+const plName = (game, id) => { const p = game.players.own.find(x => x.id === id) || game.players.opp.find(x => x.id === id); return p ? plLabel(p) : '?'; };
+
+// 直したあと、コートにいない時間に記録が付いた選手がいれば知らせる
+function afterCourtFix(g, team, msg) {
+  const before = offCourtPlays(state.game, team).length;
+  setGame(g);
+  const bad = offCourtPlays(g, team);
+  if (bad.length > before) {
+    const x = bad[0];
+    toast(`${msg}。ただし、コートにいない時間の記録が ${bad.length} 件あります（例：${quarterLabel(x.q)} ${describe(g, x)}）。交代の記録も確かめてください`, 'error');
+  } else toast(msg);
+}
+
+let lineupDraft = null; // { id, sel:Set }（選んでいる途中のメンバー）
+function lineupEditor(game, e) {
+  if (!lineupDraft || lineupDraft.id !== e.id) lineupDraft = { id: e.id, sel: new Set(e.players) };
+  const sel = lineupDraft.sel;
+  const need = e.players.length;
+  const players = [...game.players[e.team]].sort(byNumber);
+  const changed = sel.size !== need || e.players.some(id => !sel.has(id));
+  const save = () => {
+    const r = changeLineup(state.game, e.id, players.filter(p => sel.has(p.id)).map(p => p.id));
+    if (r.error) return toast(`${need}人を選んでください`, 'error');
+    lineupDraft = null;
+    afterCourtFix(r.game, e.team, `${quarterLabel(e.q)}の最初の${need}人を直しました`);
+  };
+  return h('div', {},
+    h('p', { class: 'muted small' }, `${quarterLabel(e.q)}の最初にコートに出た${need}人です。違う選手を外して、正しい選手を選んでください（${sel.size} / ${need} 人）。`),
+    h('div', { class: 'pl-cands' }, players.map(p => h('button', {
+      class: 'chip' + (sel.has(p.id) ? ' on' : ''),
+      onclick: () => {
+        if (sel.has(p.id)) sel.delete(p.id);
+        else if (sel.size >= need) return toast(`${need}人までです。先に誰かを外してください`, 'error');
+        else sel.add(p.id);
+        render();
+      },
+    }, plLabel(p)))),
+    h('div', { class: 'ev-actions' },
+      changed ? h('button', { class: 'btn', onclick: () => { lineupDraft = null; render(); } }, '元に戻す') : null,
+      h('button', { class: 'btn primary', disabled: !changed || sel.size !== need, onclick: save }, `この${need}人に直す`)));
+}
+
+function subEditor(game, e, i) {
+  const court = onCourt(game, e.team, i);
+  const players = [...game.players[e.team]].sort(byNumber);
+  const apply = patch => {
+    const r = changeSub(state.game, e.id, { inId: e.inId, outId: e.outId, ...patch });
+    if (r.error === 'inOnCourt') return toast('その選手は、そのときもうコートにいます', 'error');
+    if (r.error === 'outNotOnCourt') return toast('その選手は、そのときコートにいません', 'error');
+    if (r.error) return toast('入る選手と出る選手が同じです', 'error');
+    afterCourtFix(r.game, e.team, '交代を直しました');
+  };
+  return h('div', {},
+    h('div', { class: 'ev-fields' },
+      h('label', {}, '入った選手 ', h('select', { onchange: ev => apply({ inId: ev.target.value }) },
+        players.filter(p => !court.includes(p.id) || p.id === e.inId).map(p => h('option', { value: p.id, selected: p.id === e.inId }, plLabel(p))))),
+      h('label', {}, '出た選手 ', h('select', { onchange: ev => apply({ outId: ev.target.value }) },
+        players.filter(p => court.includes(p.id)).map(p => h('option', { value: p.id, selected: p.id === e.outId }, plLabel(p)))))),
+    h('p', { class: 'muted small' }, `このときコートにいたのは ${court.map(id => plName(game, id)).join('、')} です。直すと、このQのあとの交代も合わせて直ります。`));
 }
 
 function liveSide(game, S) {
