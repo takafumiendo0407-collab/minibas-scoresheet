@@ -5,9 +5,10 @@
 //   ランニングスコア：外側の枠に背番号。2点は点数に対角線、3点はさらに背番号を○、フリースローは点数に塗りつぶした丸。
 //   各Q・延長の終わり：最後の得点を太い○、点数と背番号の下に太線。試合終了：太い○と2本線、残りの欄に斜線。
 //   ファウル：記号（P/T/U/D）の右下にフリースローの本数。第2Q後に使った枠と未使用の枠の間に太線。試合後は未使用の枠に横線。
-import { h, ask, toast } from './dom.js';
+import { h, ask, toast, promptText } from './dom.js';
 import { state, showScreen, setGame, render } from './app.js';
-import { quarterLabel, currentQuarter, byNumber, PLAY_TYPES, PLAY_LABELS, SHOT_TYPES, ZONE_LABELS, replaceEvent, removeEvent } from '../model.js';
+import { quarterLabel, currentQuarter, byNumber, PLAY_TYPES, PLAY_LABELS, SHOT_TYPES, ZONE_LABELS, replaceEvent, removeEvent,
+  swapUniform, updatePlayer, swapNumbers, addPlayer, removePlayer, playerUsed } from '../model.js';
 import { describe } from './game.js';
 import { FOUL_TYPES, addEventAfter, editSpot, changeType, setFoulType } from './eventedit.js';
 import {
@@ -169,8 +170,8 @@ function miniTeam(game, side, letter) {
     return h('tr', {},
       h('td', { class: 'idx' }, i + 1),
       [0, 1, 2].map(() => h('td', { class: 'lic' })),
-      h('td', { class: 'pname' }, p ? p.name || '' : ''),
-      h('td', { class: 'pno' }, p ? p.number : ''),
+      h('td', { class: 'pname', 'data-pl': `${team}:${p ? p.id : ''}` }, p ? p.name || '' : ''),
+      h('td', { class: 'pno', 'data-pl': `${team}:${p ? p.id : ''}` }, p ? p.number : ''),
       [1, 2, 3, 4].map(q => h('td', { class: 'qp ' + (marks[q] ? qcls(q) : '') }, marks[q] === 'start' ? '／' : marks[q] === 'in' ? '＼' : '')),
       foulCells(game, p ? fouls[p.id] : [], !!p));
   });
@@ -298,8 +299,8 @@ function generalTeam(game, side, letter) {
     return h('tr', {},
       h('td', { class: 'idx' }, i + 1),
       h('td', { class: 'lic' }),
-      h('td', { class: 'pname' }, p ? p.name || '' : ''),
-      h('td', { class: 'pno' }, p ? p.number : ''),
+      h('td', { class: 'pname', 'data-pl': `${team}:${p ? p.id : ''}` }, p ? p.name || '' : ''),
+      h('td', { class: 'pno', 'data-pl': `${team}:${p ? p.id : ''}` }, p ? p.number : ''),
       h('td', { class: 'pin' }, pin),
       foulCells(game, p ? fouls[p.id] : [], !!p));
   });
@@ -385,7 +386,7 @@ const RECENT = 20;
 
 function editPanel(game) {
   const i = game.events.findIndex(e => e.id === selectedId);
-  if (i < 0) return h('div', { class: 'ev-panel empty' }, 'スコアシートの印（得点・背番号・ファウル・タイムアウト）か、下の記録を押すと、ここで直せます。');
+  if (i < 0) return h('div', { class: 'ev-panel empty' }, 'スコアシートの印（得点・背番号・ファウル・タイムアウト）か、下の記録を押すと、ここで直せます。選手の名前・背番号の欄を押すと、選手の登録を直せます。');
   const e = game.events[i];
   const close = () => { selectedId = null; render(); };
   const del = async () => {
@@ -419,20 +420,90 @@ function editPanel(game) {
     h('div', { class: 'ev-actions' }, addBefore, h('button', { class: 'btn danger', onclick: del }, '削除')));
 }
 
-function liveSide(game) {
+// ---- 選手の登録を直す（名前・背番号の欄を押す。空いている行を押すと選手を足す） ----
+let selectedPlayer = null; // { team, id }（id が空なら足す）
+
+function playerPanel(game, S) {
+  const { team, id } = selectedPlayer;
+  const p = id ? game.players[team].find(x => x.id === id) : null;
+  const teamName = (S.A.team === team ? S.A : S.B).name;
+  const close = () => { selectedPlayer = null; render(); };
+  const num = h('input', { type: 'text', inputmode: 'numeric', maxlength: 2, class: 'num-input', value: p ? p.number : '' });
+  const name = team === 'own' ? h('input', { type: 'text', class: 'pl-name', value: p?.name || '', placeholder: '名前（なくてもよい）' }) : null;
+  const save = async () => {
+    const r = p ? updatePlayer(state.game, team, p.id, { number: num.value, name: name?.value })
+      : addPlayer(state.game, team, { number: num.value, name: name?.value });
+    if (r.error === 'number') return toast('背番号は 0〜99 か 00 で入れてください', 'error');
+    if (r.error === 'dup') {
+      if (!p) return toast(`#${r.other.number} はもう登録されています`, 'error');
+      if (!(await ask(`#${r.other.number} は、ほかの選手の番号です。#${p.number} と #${r.other.number} の番号を入れ替えますか？（記録はそのままで、背番号だけが入れ替わります）`, { ok: '入れ替える' }))) return;
+      let g = swapNumbers(state.game, team, p.id, r.other.id);
+      if (name) g = updatePlayer(g, team, p.id, { number: r.other.number, name: name.value }).game;
+      selectedPlayer = null;
+      setGame(g);
+      return toast('背番号を入れ替えました');
+    }
+    selectedPlayer = null;
+    setGame(r.game);
+    toast(p ? '登録を直しました' : `#${r.player.number} を足しました`);
+  };
+  const used = p && playerUsed(game, p.id);
+  const del = async () => {
+    if (!(await ask(`#${p.number}${p.name ? ' ' + p.name : ''} を、この試合の登録から外しますか？`, { ok: '外す', danger: true }))) return;
+    const r = removePlayer(state.game, team, p.id);
+    if (r.error) return toast('記録に出てくる選手は外せません', 'error');
+    selectedPlayer = null;
+    setGame(r.game);
+    toast('登録から外しました');
+  };
+  return h('div', { class: 'ev-panel' },
+    h('div', { class: 'ev-title' }, h('b', {}, p ? `選手の登録を直す（${teamName}）` : `選手を足す（${teamName}）`), h('button', { class: 'btn small', onclick: close }, '閉じる')),
+    h('div', { class: 'ev-fields' },
+      h('label', {}, '背番号 ', num),
+      name ? h('label', {}, '名前 ', name) : null),
+    h('p', { class: 'muted small' }, p
+      ? '背番号を直すと、この選手の得点・ファウルなどの記録は、そのまま新しい番号で書き直されます。'
+      : '登録し忘れた選手を足します。' + (team === 'opp' ? '相手チームは名前を記録しません。' : '')),
+    h('div', { class: 'ev-actions' },
+      p ? h('button', { class: 'btn danger', disabled: used, title: used ? '記録に出てくる選手は外せません' : null, onclick: del }, '登録から外す') : null,
+      h('button', { class: 'btn primary', onclick: save }, p ? '保存' : '足す')),
+    used ? h('p', { class: 'muted small' }, '記録に出てくる選手は、登録から外せません（番号を直すことはできます）。') : null);
+}
+
+// ユニホームの濃淡を入れ替える（スコアシートの上側と下側が入れ替わる）
+async function swapColors(game, ownName) {
+  const info = game.info || {};
+  const toDark = info.uniform !== 'dark';
+  if (!(await ask(`${ownName}を「${toDark ? '濃（下側・チームB）' : '淡（上側・チームA）'}」にします。スコアシートの上と下が入れ替わります。記録はそのままです。`, { ok: '入れ替える' }))) return;
+  const color = await promptText('濃いほうのユニホームの色', {
+    value: info.darkColor || '', ok: '決定', cancel: 'そのまま',
+    note: `濃いほうは ${toDark ? ownName : game.opponent || '相手'} になります。色が変わるときは直してください。`,
+  });
+  setGame(swapUniform(state.game, color));
+  toast('濃淡を入れ替えました');
+}
+
+function liveSide(game, S) {
   const list = game.events.map((e, i) => ({ e, i })).slice(-RECENT).reverse();
   return h('aside', { class: 'ss-side no-print' },
-    editPanel(game),
+    selectedPlayer ? playerPanel(game, S) : editPanel(game),
     h('div', { class: 'ev-recent' },
       h('div', { class: 'muted small ev-recent-h' }, `最近の記録（新しい順・${list.length}件）`),
       list.map(({ e }) => h('button', {
         class: 'ev-row' + (e.id === selectedId ? ' sel' : '') + (e.type === 'LINEUP' || e.type === 'QEND' ? ' sys' : ''),
-        onclick: () => { selectedId = e.id; render(); focusMark(); },
+        onclick: () => { selectedId = e.id; selectedPlayer = null; render(); focusMark(); },
       }, h('span', { class: 'ev-q' }, quarterLabel(e.q)), describe(game, e)))));
 }
 
 // 選んだ記録の印を光らせ、見える位置まで動かす
 function markSelected(root) {
+  if (selectedPlayer) {
+    const key = `${selectedPlayer.team}:${selectedPlayer.id || ''}`;
+    const cells = [...root.querySelectorAll(`[data-pl="${CSS.escape(key)}"]`)];
+    // 足すときは、空いている最初の行だけ光らせる
+    (selectedPlayer.id ? cells : cells.slice(0, 2)).forEach(el => el.classList.add('ev-hit'));
+    return;
+  }
   if (!selectedId) return;
   root.querySelectorAll(`[data-ev="${CSS.escape(selectedId)}"]`).forEach(el => el.classList.add('ev-hit'));
 }
@@ -456,7 +527,7 @@ export function renderScoresheet(root, params = {}) {
   root.append(
     h('header', { class: 'topbar no-print' },
       fromGame
-        ? h('button', { class: 'btn primary', onclick: () => { selectedId = null; showScreen('game'); } }, '← 試合の入力に戻る')
+        ? h('button', { class: 'btn primary', onclick: () => { selectedId = null; selectedPlayer = null; showScreen('game'); } }, '← 試合の入力に戻る')
         : h('button', { class: 'btn', onclick: () => showScreen('review') }, '← 振り返りへ'),
       h('h1', {}, 'スコアシート'),
       h('div', { class: 'seg' },
@@ -464,22 +535,34 @@ export function renderScoresheet(root, params = {}) {
         h('button', { class: 'btn' + (format === 'general' ? ' primary' : ''), onclick: () => setFormat('general') }, '一般')),
       game.status === 'live' ? h('b', { class: 'ss-live' }, `試合中：${quarterLabel(currentQuarter(game))}の途中まで`) : null,
       h('div', { class: 'spacer' }),
+      h('button', { class: 'btn', onclick: () => swapColors(game, S.A.team === 'own' ? S.A.name : S.B.name) }, '濃淡を入れ替え'),
       h('button', { class: 'btn primary', onclick: () => window.print() }, '印刷 / PDF')));
   const sheet = format === 'mini' ? miniSheet(game, S) : generalSheet(game, S);
   if (game.status === 'live') {
     if (selectedId && !game.events.some(e => e.id === selectedId)) selectedId = null;
-    // スコアシートの印を押すと、その記録を選ぶ
+    if (selectedPlayer?.id && !game.players[selectedPlayer.team].some(p => p.id === selectedPlayer.id)) selectedPlayer = null;
+    // スコアシートの印を押すと、その記録を選ぶ。名前・背番号の欄を押すと、その選手の登録を直す
     sheet.classList.add('editable');
     sheet.addEventListener('click', ev => {
+      const pl = ev.target.closest('[data-pl]');
+      if (pl) {
+        const [team, id] = pl.dataset.pl.split(':');
+        selectedPlayer = { team, id };
+        selectedId = null;
+        render();
+        return;
+      }
       const el = ev.target.closest('[data-ev]');
       if (!el) return;
       selectedId = el.dataset.ev;
+      selectedPlayer = null;
       render();
     });
     markSelected(sheet);
-    root.append(h('div', { class: 'ss-live-wrap' }, h('div', { class: 'ss-main' }, sheet), liveSide(game)));
+    root.append(h('div', { class: 'ss-live-wrap' }, h('div', { class: 'ss-main' }, sheet), liveSide(game, S)));
   } else {
     selectedId = null;
+    selectedPlayer = null;
     root.append(sheet);
   }
   drawEndLines(root);

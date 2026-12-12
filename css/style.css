@@ -403,6 +403,8 @@ table.events .spot-btn.empty { color: #9ca3af; border-style: dashed; }
 .ss-live-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; align-items: start; }
 .ss-main { overflow-x: auto; }
 .os-sheet.editable [data-ev] { cursor: pointer; }
+.os-sheet.editable [data-pl] { cursor: pointer; }
+.ev-panel .pl-name { width: 10em; }
 .os-sheet .ev-hit { outline: 3px solid #2563eb; outline-offset: -2px; background: #dbeafe !important; }
 .ss-side { position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
 .ev-panel { background: #fff; border: 2px solid #2563eb; border-radius: 12px; padding: 10px 12px; }

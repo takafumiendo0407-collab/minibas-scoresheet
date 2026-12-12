@@ -211,3 +211,60 @@ export function parseNumbers(text) {
   // 00 は 0 の前に並べる
   return [...set].sort((a, b) => a - b || (a === '00' ? -1 : b === '00' ? 1 : 0));
 }
+
+// ---- 試合が始まってからの登録の直し（スコアシートから使う） ----
+
+// ユニホームの濃淡を入れ替える（自チームが淡＝上側のチームA ⇔ 濃＝下側のチームB）
+export function swapUniform(game, darkColor) {
+  const info = game.info || {};
+  const next = { ...info, uniform: info.uniform === 'dark' ? 'light' : 'dark' };
+  if (darkColor != null) next.darkColor = darkColor;
+  return { ...game, info: next, updatedAt: new Date().toISOString() };
+}
+
+// その選手が記録に出てくるか（出ていれば登録から外せない）
+export function playerUsed(game, id) {
+  return game.events.some(e => e.playerId === id || e.inId === id || e.outId === id || (e.players || []).includes(id));
+}
+
+const withPlayers = (game, team, list) => ({
+  ...game, players: { ...game.players, [team]: list }, sent: false, updatedAt: new Date().toISOString(),
+});
+
+// 選手の背番号・名前を直す。番号がほかの選手と重なるときは { error: 'dup', other } を返す
+export function updatePlayer(game, team, id, { number, name }) {
+  const n = normNumber(number);
+  if (n === null) return { error: 'number' };
+  const other = game.players[team].find(p => p.id !== id && p.number === n);
+  if (other) return { error: 'dup', other };
+  const list = game.players[team].map(p => (p.id !== id ? p
+    : team === 'own' ? { ...p, number: n, name: String(name ?? p.name ?? '').trim() } : { ...p, number: n }));
+  return { game: withPlayers(game, team, list) };
+}
+
+// 2人の背番号を入れ替える（記録はそのまま、番号だけが入れ替わる）
+export function swapNumbers(game, team, idA, idB) {
+  const a = game.players[team].find(p => p.id === idA), b = game.players[team].find(p => p.id === idB);
+  if (!a || !b) return game;
+  const list = game.players[team].map(p => (p.id === idA ? { ...p, number: b.number } : p.id === idB ? { ...p, number: a.number } : p));
+  return withPlayers(game, team, list);
+}
+
+// 選手を足す（登録し忘れ）。相手チームは名前を持たない
+export function addPlayer(game, team, { number, name }) {
+  const n = normNumber(number);
+  if (n === null) return { error: 'number' };
+  const other = game.players[team].find(p => p.number === n);
+  if (other) return { error: 'dup', other };
+  const ids = new Set([...game.players.own, ...game.players.opp].map(p => p.id));
+  let id = team === 'opp' ? 'opp-' + n : 'g-' + newId();
+  for (let k = 2; ids.has(id); k++) id = (team === 'opp' ? 'opp-' + n : 'g-' + newId()) + '-' + k;
+  const p = team === 'own' ? { id, name: String(name || '').trim(), number: n } : { id, number: n };
+  return { game: withPlayers(game, team, [...game.players[team], p]), player: p };
+}
+
+// 選手を登録から外す（記録に出てこない選手だけ）
+export function removePlayer(game, team, id) {
+  if (playerUsed(game, id)) return { error: 'used' };
+  return { game: withPlayers(game, team, game.players[team].filter(p => p.id !== id)) };
+}
