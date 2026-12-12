@@ -345,3 +345,15 @@ export function offCourtPlays(game, team) {
   });
   return bad;
 }
+
+// そのQの出場（メンバー決定と交代）だけ、選手 a と b を入れ替える（例：第1Q の #6 は、実は #9 だった）
+export function swapCourtInQuarter(game, team, q, a, b) {
+  const sw = id => (id === a ? b : id === b ? a : id);
+  const events = game.events.map(e => {
+    if (e.team !== team || e.q !== q) return e;
+    if (e.type === 'LINEUP') return { ...e, players: e.players.map(sw) };
+    if (e.type === 'SUB') return { ...e, inId: sw(e.inId), outId: sw(e.outId) };
+    return e;
+  });
+  return touch(game, events);
+}

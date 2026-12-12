@@ -435,3 +435,7 @@ table.events .spot-btn.empty { color: #9ca3af; border-style: dashed; }
 .pl-more { margin: 6px 0; }
 .pl-more summary { cursor: pointer; color: #2563eb; font-size: 14px; }
 .pl-cands .chip.on { background: #2563eb; color: #fff; border-color: #2563eb; }
+.ev-sub-h { font-weight: bold; font-size: 14px; margin: 4px 0; }
+.swap-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 6px 0 10px; }
+.swap-btn { text-align: left; min-height: 44px; }
+.swap-btn span { font-size: 11px; }
