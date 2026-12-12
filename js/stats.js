@@ -106,7 +106,7 @@ export function runningScore(game) {
     if (!pts) continue;
     totals[e.team] += pts;
     const p = game.players[e.team].find(x => x.id === e.playerId);
-    out.push({ q: e.q, team: e.team, points: pts, total: totals[e.team], number: p ? p.number : null });
+    out.push({ id: e.id, q: e.q, team: e.team, points: pts, total: totals[e.team], number: p ? p.number : null });
   }
   return out;
 }
@@ -165,7 +165,7 @@ export function foulMarks(game, team) {
   const out = {};
   game.events.forEach((e, i) => {
     if (e.type !== 'PF' || e.team !== team) return;
-    (out[e.playerId] ||= []).push({ q: e.q, type: e.foulType || 'P', ft: freeThrowsAfter(game, i) });
+    (out[e.playerId] ||= []).push({ id: e.id, q: e.q, type: e.foulType || 'P', ft: freeThrowsAfter(game, i) });
   });
   return out;
 }
@@ -190,5 +190,12 @@ export function periodEnded(game, q) {
 export function timeoutMarks(game) {
   const out = { own: [], opp: [] };
   for (const e of game.events) if (e.type === 'TIMEOUT') out[e.team].push(e.q);
+  return out;
+}
+
+// タイムアウトの記録そのもの（スコアシートの枠から、その記録を直すため）
+export function timeoutEvents(game) {
+  const out = { own: [], opp: [] };
+  for (const e of game.events) if (e.type === 'TIMEOUT') out[e.team].push(e);
   return out;
 }

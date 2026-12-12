@@ -404,3 +404,22 @@ table.events tr.sys td { color: #6b7280; background: #fafafa; }
 /* 記録の一覧：シュートの位置ボタン */
 table.events .spot-btn { margin-left: 6px; }
 table.events .spot-btn.empty { color: #9ca3af; border-style: dashed; }
+/* 試合中のスコアシート：左にシート、右に修正パネルと最近の記録 */
+.ss-live-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; align-items: start; }
+.ss-main { overflow-x: auto; }
+.os-sheet.editable [data-ev] { cursor: pointer; }
+.os-sheet .ev-hit { outline: 3px solid #2563eb; outline-offset: -2px; background: #dbeafe !important; }
+.ss-side { position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.ev-panel { background: #fff; border: 2px solid #2563eb; border-radius: 12px; padding: 10px 12px; }
+.ev-panel.empty { border: 1px dashed var(--line); color: #6b7280; font-size: 14px; }
+.ev-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 15px; }
+.ev-fields { display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.ev-fields select { font-size: 15px; padding: 4px; }
+.ev-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ev-recent { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.ev-recent-h { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.ev-row { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 9px 12px; font-size: 14px; cursor: pointer; }
+.ev-row.sel { background: #dbeafe; }
+.ev-row.sys { color: #9ca3af; }
+.ev-q { display: inline-block; min-width: 40px; color: #6b7280; }
+@media (max-width: 1100px) { .ss-live-wrap { grid-template-columns: 1fr; } .ss-side { position: static; max-height: none; } }

@@ -5,12 +5,14 @@
 //   ランニングスコア：外側の枠に背番号。2点は点数に対角線、3点はさらに背番号を○、フリースローは点数に塗りつぶした丸。
 //   各Q・延長の終わり：最後の得点を太い○、点数と背番号の下に太線。試合終了：太い○と2本線、残りの欄に斜線。
 //   ファウル：記号（P/T/U/D）の右下にフリースローの本数。第2Q後に使った枠と未使用の枠の間に太線。試合後は未使用の枠に横線。
-import { h } from './dom.js';
-import { state, showScreen } from './app.js';
-import { quarterLabel, currentQuarter, byNumber } from '../model.js';
+import { h, ask, toast } from './dom.js';
+import { state, showScreen, setGame, render } from './app.js';
+import { quarterLabel, currentQuarter, byNumber, PLAY_TYPES, PLAY_LABELS, SHOT_TYPES, ZONE_LABELS, replaceEvent, removeEvent } from '../model.js';
+import { describe } from './game.js';
+import { FOUL_TYPES, addEventAfter, editSpot, changeType } from './eventedit.js';
 import {
   runningScore, quarterScores, score, participation, quarterParticipation, foulMarks, disqualifiedAfter,
-  timeoutMarks, periodEnded,
+  timeoutEvents, periodEnded,
 } from '../stats.js';
 
 const ROWS = 40; // ランニングスコア1列の行数
@@ -55,7 +57,7 @@ function foulCells(game, list = [], hasPlayer = true) {
     } else if (over) {
       cls.push('unused-1');
     }
-    return h('td', { class: cls.join(' ') }, body);
+    return h('td', { class: cls.join(' '), 'data-ev': f ? f.id : null }, body);
   });
 }
 
@@ -94,12 +96,12 @@ function runningBlock(game, S, blocksMin) {
   const scoreCell = (team, n, side) => {
     const m = marks[team][n];
     const cls = ['sc', m ? qcls(m.q) : '', m && m.points >= 2 ? 'fg' : '', m && m.points === 1 ? 'ft' : '', endCls(team, n)].join(' ');
-    return h('td', { class: cls, ...voidMark(team, n, side) }, h('span', {}, n));
+    return h('td', { class: cls, 'data-ev': m ? m.id : null, ...voidMark(team, n, side) }, h('span', {}, n));
   };
   const noCell = (team, n, side) => {
     const m = marks[team][n];
     const cls = ['pn', m ? qcls(m.q) : '', m && m.points === 3 ? 'three' : '', endCls(team, n)].join(' ');
-    return h('td', { class: cls, ...voidMark(team, n, side) }, m && m.number != null ? h('span', {}, m.number) : '');
+    return h('td', { class: cls, 'data-ev': m ? m.id : null, ...voidMark(team, n, side) }, m && m.number != null ? h('span', {}, m.number) : '');
   };
   const A = S.A.team, B = S.B.team;
   return h('div', { class: 'os-running' },
@@ -150,12 +152,12 @@ function miniTeam(game, side, letter) {
   const players = [...game.players[team]].sort(byNumber);
   const qp = quarterParticipation(game, team);
   const fouls = foulMarks(game, team);
-  const to = timeoutMarks(game)[team];
+  const to = timeoutEvents(game)[team];
 
   // タイムアウト：各Qと延長に1回。取った枠に×、取らなかったQの枠には2本の横線
   const toBox = q => {
-    const list = q === 5 ? to.filter(x => x >= 5) : to.filter(x => x === q);
-    if (list.length) return h('td', { class: 'to ' + qcls(list[0]) }, list.length > 1 ? `×${list.length}` : '×');
+    const list = q === 5 ? to.filter(x => x.q >= 5) : to.filter(x => x.q === q);
+    if (list.length) return h('td', { class: 'to ' + qcls(list[0].q), 'data-ev': list.at(-1).id }, list.length > 1 ? `×${list.length}` : '×');
     const ended = q === 5 ? game.status === 'final' : periodEnded(game, q);
     return h('td', { class: 'to ' + (ended ? 'unused-h' : '') });
   };
@@ -272,13 +274,13 @@ function generalTeam(game, side, letter) {
   const players = [...game.players[team]].sort(byNumber);
   const part = participation(game, team);
   const fouls = foulMarks(game, team);
-  const to = timeoutMarks(game)[team];
+  const to = timeoutEvents(game)[team];
 
   // タイムアウト：前半2つ、後半3つ、延長3つ。取った枠に×。使わなかった枠は2本の横線
   const toBoxes = (list, n, ended) => Array.from({ length: n }, (_, i) =>
-    h('span', { class: 'box ' + (list[i] ? qcls(list[i]) : ended ? 'unused-h' : '') }, list[i] ? '×' : ''));
+    h('span', { class: 'box ' + (list[i] ? qcls(list[i].q) : ended ? 'unused-h' : ''), 'data-ev': list[i] ? list[i].id : null }, list[i] ? '×' : ''));
   const final = game.status === 'final';
-  const toFirst = to.filter(q => q <= 2), toSecond = to.filter(q => q === 3 || q === 4), toOT = to.filter(q => q >= 5);
+  const toFirst = to.filter(e => e.q <= 2), toSecond = to.filter(e => e.q === 3 || e.q === 4), toOT = to.filter(e => e.q >= 5);
 
   // チームファウル：各Q 1〜4 の数字を×で消す。使わなかった枠には2本の横線
   const tf = q => {
@@ -347,7 +349,7 @@ function generalScore(game, S) {
         h('tr', { class: 'final' }, h('th', { colspan: 2 }, '最終スコア', h('br'), h('small', {}, 'Final Score')),
           h('td', { class: 'ab' }, 'A'), h('td', { class: 'val' }, final ? s[A] : ''), h('td', { class: 'ab' }, 'B'), h('td', { class: 'val' }, final ? s[B] : '')),
         h('tr', {}, h('th', { colspan: 2 }, '勝者チーム', h('br'), h('small', {}, 'Name of Winning Team')), h('td', { colspan: 4 }, winnerOf(game, S))),
-        h('tr', {}, h('th', { colspan: 2 }, '試合終了時間', h('br'), h('small', {}, 'Game ended at (hh:mm)')), h('td', { colspan: 4 }, info.endTime || '')))));
+        h('tr', {}, h('th', { colspan: 2 }, '試合終了時間', h('br'), h('small', {}, 'Game ended at (hh:mm)')), h('td', { colspan: 4 }, game.info?.endTime || '')))));
 }
 
 function generalSheet(game, S) {
@@ -377,6 +379,68 @@ function generalSheet(game, S) {
 
 /* ---------------- 画面 ---------------- */
 
+// ---- 試合中の修正（スコアシートの印か、右の「最近の記録」を押すと、その記録を直せる） ----
+let selectedId = null; // 選んでいる記録の id（直したあと描き直しても選んだまま）
+const RECENT = 20;
+
+function editPanel(game) {
+  const i = game.events.findIndex(e => e.id === selectedId);
+  if (i < 0) return h('div', { class: 'ev-panel empty' }, 'スコアシートの印（得点・背番号・ファウル・タイムアウト）か、下の記録を押すと、ここで直せます。');
+  const e = game.events[i];
+  const close = () => { selectedId = null; render(); };
+  const del = async () => {
+    if (!(await ask(`「${describe(game, e)}」を削除しますか？`, { ok: '削除', danger: true }))) return;
+    selectedId = null;
+    setGame(removeEvent(state.game, e.id));
+    toast('削除しました');
+  };
+  const addBefore = i > 0 ? h('button', { class: 'btn', onclick: () => addEventAfter(i - 1, `「${describe(game, e)}」の前に足す`) }, 'この前に記録を足す') : null;
+  const head = h('div', { class: 'ev-title' }, h('b', {}, `${quarterLabel(e.q)}　${describe(game, e)}`), h('button', { class: 'btn small', onclick: close }, '閉じる'));
+  if (e.type === 'LINEUP' || e.type === 'QEND') {
+    return h('div', { class: 'ev-panel' }, head,
+      h('p', { class: 'muted small' }, 'メンバー決定とQ終了は、ここでは直せません。直すときは、記録画面の「取り消し」を使ってください。'), h('div', { class: 'ev-actions' }, addBefore));
+  }
+  if (!PLAY_TYPES.includes(e.type)) {
+    return h('div', { class: 'ev-panel' }, head,
+      h('p', { class: 'muted small' }, e.type === 'SUB' ? '交代は削除だけできます（出場の記録が変わります）。' : 'タイムアウトは削除だけできます。'),
+      h('div', { class: 'ev-actions' }, addBefore, h('button', { class: 'btn danger', onclick: del }, '削除')));
+  }
+  const players = [...game.players[e.team]].sort(byNumber);
+  return h('div', { class: 'ev-panel' }, head,
+    h('div', { class: 'ev-fields' },
+      h('label', {}, '選手 ', h('select', { onchange: ev => setGame(replaceEvent(state.game, e.id, { playerId: ev.target.value })) },
+        players.map(p => h('option', { value: p.id, selected: p.id === e.playerId }, `${e.team === 'own' ? '自' : '相'} #${p.number}${p.name ? ' ' + p.name : ''}`)))),
+      h('label', {}, '種類 ', h('select', { onchange: ev => changeType(e, ev.target.value) },
+        PLAY_TYPES.map(t => h('option', { value: t, selected: t === e.type }, PLAY_LABELS[t])))),
+      e.type === 'PF' ? h('label', {}, 'ファウル ', h('select', { onchange: ev => setGame(replaceEvent(state.game, e.id, { foulType: ev.target.value })) },
+        FOUL_TYPES.map(([v, label]) => h('option', { value: v, selected: v === (e.foulType || 'P') }, label)))) : null,
+      e.team === 'own' && SHOT_TYPES.includes(e.type)
+        ? h('button', { class: 'btn small spot-btn' + (e.zone ? '' : ' empty'), onclick: () => editSpot(e) }, '位置：' + (e.zone ? ZONE_LABELS[e.zone] : 'なし')) : null),
+    h('div', { class: 'ev-actions' }, addBefore, h('button', { class: 'btn danger', onclick: del }, '削除')));
+}
+
+function liveSide(game) {
+  const list = game.events.map((e, i) => ({ e, i })).slice(-RECENT).reverse();
+  return h('aside', { class: 'ss-side no-print' },
+    editPanel(game),
+    h('div', { class: 'ev-recent' },
+      h('div', { class: 'muted small ev-recent-h' }, `最近の記録（新しい順・${list.length}件）`),
+      list.map(({ e }) => h('button', {
+        class: 'ev-row' + (e.id === selectedId ? ' sel' : '') + (e.type === 'LINEUP' || e.type === 'QEND' ? ' sys' : ''),
+        onclick: () => { selectedId = e.id; render(); focusMark(); },
+      }, h('span', { class: 'ev-q' }, quarterLabel(e.q)), describe(game, e)))));
+}
+
+// 選んだ記録の印を光らせ、見える位置まで動かす
+function markSelected(root) {
+  if (!selectedId) return;
+  root.querySelectorAll(`[data-ev="${CSS.escape(selectedId)}"]`).forEach(el => el.classList.add('ev-hit'));
+}
+function focusMark() {
+  const el = document.querySelector('.ev-hit');
+  if (el) el.scrollIntoView({ block: 'center', inline: 'nearest' });
+}
+
 export function renderScoresheet(root, params = {}) {
   const game = state.game;
   if (!game) return showScreen('home');
@@ -392,7 +456,7 @@ export function renderScoresheet(root, params = {}) {
   root.append(
     h('header', { class: 'topbar no-print' },
       fromGame
-        ? h('button', { class: 'btn primary', onclick: () => showScreen('game') }, '← 試合の入力に戻る')
+        ? h('button', { class: 'btn primary', onclick: () => { selectedId = null; showScreen('game'); } }, '← 試合の入力に戻る')
         : h('button', { class: 'btn', onclick: () => showScreen('review') }, '← 振り返りへ'),
       h('h1', {}, 'スコアシート'),
       h('div', { class: 'seg' },
@@ -400,7 +464,23 @@ export function renderScoresheet(root, params = {}) {
         h('button', { class: 'btn' + (format === 'general' ? ' primary' : ''), onclick: () => setFormat('general') }, '一般')),
       game.status === 'live' ? h('b', { class: 'ss-live' }, `試合中：${quarterLabel(currentQuarter(game))}の途中まで`) : null,
       h('div', { class: 'spacer' }),
-      h('button', { class: 'btn primary', onclick: () => window.print() }, '印刷 / PDF')),
-    format === 'mini' ? miniSheet(game, S) : generalSheet(game, S));
+      h('button', { class: 'btn primary', onclick: () => window.print() }, '印刷 / PDF')));
+  const sheet = format === 'mini' ? miniSheet(game, S) : generalSheet(game, S);
+  if (game.status === 'live') {
+    if (selectedId && !game.events.some(e => e.id === selectedId)) selectedId = null;
+    // スコアシートの印を押すと、その記録を選ぶ
+    sheet.classList.add('editable');
+    sheet.addEventListener('click', ev => {
+      const el = ev.target.closest('[data-ev]');
+      if (!el) return;
+      selectedId = el.dataset.ev;
+      render();
+    });
+    markSelected(sheet);
+    root.append(h('div', { class: 'ss-live-wrap' }, h('div', { class: 'ss-main' }, sheet), liveSide(game)));
+  } else {
+    selectedId = null;
+    root.append(sheet);
+  }
   drawEndLines(root);
 }
