@@ -204,8 +204,10 @@ export function renderSettings(root) {
     h('p', { class: 'muted' }, `アプリの版：${APP_VERSION}`));
 }
 
-export function renderNewGame(root) {
+export function renderNewGame(root, params = {}) {
   const { store } = state;
+  // edit：第1Qのメンバー選択から戻ってきたとき。いまの試合の内容を入れたまま直す（まだ記録が無い試合だけ）
+  const editing = params.edit && state.game && state.game.events.length === 0 ? state.game : null;
   const roster = [...store.getRoster()].sort(byNumber);
   const today = new Date();
   const pad = n => String(n).padStart(2, '0');
@@ -216,12 +218,22 @@ export function renderNewGame(root) {
     numbers: 'uniform', // uniform：ユニホームの背番号、bib：ビブス番号
   };
   const hasBib = roster.some(p => p.bib != null);
+  if (editing) {
+    Object.assign(f, {
+      date: editing.date, tournament: editing.tournament || '', venue: editing.venue || '', opponent: editing.opponent || '',
+      oppText: editing.players.opp.map(p => p.number).join(','),
+      selected: new Set(editing.players.own.map(p => p.id)),
+    });
+    const usedBib = editing.players.own.some(p => { const r = roster.find(x => x.id === p.id); return r && r.bib != null && r.bib !== r.number && p.number === r.bib; });
+    if (usedBib) f.numbers = 'bib';
+  }
   const numberOf = p => (f.numbers === 'bib' && p.bib != null ? p.bib : p.number);
   // スコアシート用の任意の欄。自チームのコーチは前の試合の値を引き継ぐ
   const last = store.listGames()[0]?.info || {};
   const info = { gameNo: '', startTime: '', crewChief: '', umpire1: '', umpire2: '',
     ownCoach: last.ownCoach || '', ownAssistant: last.ownAssistant || '', oppCoach: '', oppAssistant: '',
     uniform: 'light', darkColor: '青' };
+  if (editing) Object.assign(info, editing.info);
   const infoField = (label, key, attrs = {}) => h('label', { class: 'field' }, h('span', {}, label),
     h('input', { type: 'text', value: info[key], oninput: e => { info[key] = e.target.value.trim(); }, ...attrs }));
   const preview = h('span', { class: 'muted' });
@@ -251,13 +263,19 @@ export function renderNewGame(root) {
     if (opp.length < 5) return toast('相手の背番号を5人以上入れてください', 'error');
     const g = { ...createGame({ date: f.date, tournament: f.tournament.trim(), venue: f.venue.trim(), opponent: f.opponent.trim(), ownPlayers: own, oppNumbers: opp, info }),
       teamId: store.getTeam().id, seasonId: store.getSeason().id };
+    // 戻って直したときは、同じ試合として置き換える（試合が2つにならないように）
+    if (editing) Object.assign(g, { id: editing.id, teamId: editing.teamId ?? g.teamId, seasonId: editing.seasonId ?? g.seasonId });
     store.setCurrentGameId(g.id);
     setGame(g, { rerender: false });
     showScreen('lineup');
   };
 
   root.append(
-    h('header', { class: 'topbar' }, h('button', { class: 'btn', onclick: () => showScreen('home') }, '← 戻る'), h('h1', {}, '新しい試合')),
+    h('header', { class: 'topbar' },
+      editing
+        ? h('button', { class: 'btn', onclick: () => showScreen('lineup') }, '← メンバー選択に戻る')
+        : h('button', { class: 'btn', onclick: () => showScreen('home') }, '← 戻る'),
+      h('h1', {}, editing ? '試合の設定を直す' : '新しい試合')),
     roster.length < 5 ? h('div', { class: 'notice warn' }, '自チームの選手が5人未満です。先に「選手」で登録してください。',
       h('button', { class: 'btn small', onclick: () => showScreen('roster') }, '選手を登録')) : null,
     h('div', { class: 'form two-col' },
@@ -279,8 +297,8 @@ export function renderNewGame(root) {
       h('div', {},
         hasBib ? h('label', { class: 'field' }, h('span', {}, 'この試合の番号'),
           h('select', { onchange: e => { f.numbers = e.target.value; drawChips(); } },
-            h('option', { value: 'uniform' }, 'ユニホームの背番号'),
-            h('option', { value: 'bib' }, 'ビブス番号'))) : null,
+            h('option', { value: 'uniform', selected: f.numbers === 'uniform' }, 'ユニホームの背番号'),
+            h('option', { value: 'bib', selected: f.numbers === 'bib' }, 'ビブス番号'))) : null,
         h('span', { class: 'field-label' }, '自チームの出場選手'),
         chips)),
     h('details', { class: 'more-info' },

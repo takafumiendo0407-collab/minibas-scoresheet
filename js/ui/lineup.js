@@ -66,6 +66,8 @@ export function renderLineup(root) {
   root.append(
     h('header', { class: 'topbar' },
       h('button', { class: 'btn', onclick: () => showScreen('home') }, 'ホーム'),
+      // 第1Qの前（まだ記録が無い）は、1つ前の「試合の設定」に戻って直せる
+      q === 1 && game.events.length === 0 ? h('button', { class: 'btn', onclick: () => showScreen('newGame', { edit: true }) }, '← 試合の設定に戻る') : null,
       h('h1', {}, `${quarterLabel(q)} のメンバー選択`),
       h('div', { class: 'spacer' }),
       h('span', { class: 'score-mini' }, `${teamName} ${s.own} - ${s.opp} ${game.opponent || '相手'}`),
