@@ -83,10 +83,11 @@ export function renderSeason(root) {
 
   // 2. 選手の成績
   const pTable = h('table', { class: 'stats ana-table' },
-    h('thead', {}, h('tr', {}, ['#', '選手', '試合', '得点', 'REB', 'AST', 'STL', 'TO', 'シュート', 'FT', 'EFF', '＋／－'].map(c => h('th', {}, c)))),
+    h('thead', {}, h('tr', {}, ['#', '選手', '試合', '貢献度', '1Qあたり', '得点', 'REB', 'AST', 'STL', 'TO', 'シュート', 'FT', 'EFF', '＋／－'].map(c => h('th', {}, c)))),
     h('tbody', {}, players.map(p => h('tr', {},
       h('td', {}, p.number), h('td', { class: 'left' }, p.name || ''), h('td', {}, p.games),
-      h('td', { class: 'eff' }, one(p.avg.pts)), h('td', {}, one(p.avg.reb)), h('td', {}, one(p.avg.ast)), h('td', {}, one(p.avg.stl)), h('td', {}, one(p.avg.tov)),
+      h('td', { class: 'eff' }, one(p.avg.gmsc)), h('td', {}, p.avg.gmscPerQ == null ? '-' : one(p.avg.gmscPerQ)),
+      h('td', {}, one(p.avg.pts)), h('td', {}, one(p.avg.reb)), h('td', {}, one(p.avg.ast)), h('td', {}, one(p.avg.stl)), h('td', {}, one(p.avg.tov)),
       h('td', {}, `${p.fgm}/${p.fga}（${pctText(p.fga ? p.fgm / p.fga : null)}）`),
       h('td', {}, `${p.ftm}/${p.fta}（${pctText(p.fta ? p.ftm / p.fta : null)}）`),
       h('td', {}, one(p.avg.eff)),
@@ -159,7 +160,7 @@ export function renderSeason(root) {
     h('p', { class: 'muted' }, `このチーム・シーズンの、終わった試合 ${sum.games}試合を集計しています（この端末に残っている試合のみ）。`),
     cards,
     h('section', { class: 'ana' }, h('h2', {}, '選手の成績（1試合平均）'), pTable,
-      h('p', { class: 'muted small' }, '得点〜TO と EFF は1試合平均。シュート・FT は シーズンの合計（成功/試投と成功率）。＋／－ はシーズンの合計。')),
+      h('p', { class: 'muted small' }, '貢献度（ゲームスコア）・得点〜TO・EFF は1試合平均。1Qあたり は シーズンの貢献度の合計 ÷ 出場したQの合計。シュート・FT は シーズンの合計（成功/試投と成功率）。＋／－ はシーズンの合計。')),
     h('section', { class: 'ana' }, h('h2', {}, '成長グラフ'), trendBox,
       h('p', { class: 'muted small' }, '横は試合（日付の古い順）。「欠」はその試合に出場していないことを表します。')),
     h('section', { class: 'ana' }, h('h2', {}, '試合ごとの結果'), gTable,

@@ -108,10 +108,11 @@ export function renderAnalysis(root) {
   // 4. 貢献度
   const eff = efficiency(game, 'own');
   const effTable = h('table', { class: 'stats ana-table' },
-    h('thead', {}, h('tr', {}, ['順', '選手', 'EFF', '得点', 'REB', 'AST', 'STL', 'シュート失敗', 'FT失敗', 'TO'].map(c => h('th', {}, c)))),
+    h('thead', {}, h('tr', {}, ['順', '選手', '貢献度', '1Qあたり', 'EFF', '出場Q', '得点', 'OR', 'DR', 'AST', 'STL', 'シュート失敗', 'FT失敗', 'TO', 'F'].map(c => h('th', {}, c)))),
     h('tbody', {}, eff.map((r, i) => h('tr', {},
-      h('td', {}, i + 1), h('td', { class: 'left' }, nameOf('own', r.playerId)), h('td', { class: 'eff' }, r.eff),
-      h('td', {}, r.pts), h('td', {}, r.reb), h('td', {}, r.ast), h('td', {}, r.stl), h('td', {}, r.fgMiss), h('td', {}, r.ftMiss), h('td', {}, r.tov)))));
+      h('td', {}, i + 1), h('td', { class: 'left' }, nameOf('own', r.playerId)), h('td', { class: 'eff' }, r.gmsc.toFixed(1)),
+      h('td', {}, r.gmscPerQ == null ? '-' : r.gmscPerQ.toFixed(1)), h('td', {}, r.eff), h('td', {}, r.qp),
+      h('td', {}, r.pts), h('td', {}, r.orb), h('td', {}, r.drb), h('td', {}, r.ast), h('td', {}, r.stl), h('td', {}, r.fgMiss), h('td', {}, r.ftMiss), h('td', {}, r.tov), h('td', {}, r.pf)))));
 
   // 5. 5人の組み合わせ
   const lus = lineups(game, 'own');
@@ -156,7 +157,7 @@ export function renderAnalysis(root) {
     h('section', { class: 'ana' }, h('h2', {}, '4ファクター（勝ち負けを決める4つの要素）'), ffTable,
       h('p', { class: 'muted small' }, '色の付いた方が有利。ターンオーバーは、記録したターンオーバーと相手のスティールの多い方で数えます。')),
     h('section', { class: 'ana' }, h('h2', {}, `選手の貢献度（${teamName}）`), effTable,
-      h('p', { class: 'muted small' }, 'EFF ＝ 得点＋リバウンド＋アシスト＋スティール − シュート失敗 − FT失敗 − ターンオーバー。出場した選手だけ。')),
+      h('p', { class: 'muted small' }, '貢献度（ゲームスコア・NBA で使われる式）＝ 得点 ＋ 0.4×FG成功 − 0.7×FG試投 − 0.4×FT失敗 ＋ 0.7×OR ＋ 0.3×DR ＋ STL ＋ 0.7×AST − 0.4×F − TO。1Qあたり ＝ 貢献度 ÷ 出場Q（出場時間の違う選手どうしを比べるとき）。EFF（Bリーグの式）＝ 得点＋リバウンド＋アシスト＋スティール − シュート失敗 − FT失敗 − TO。ブロックは記録していないので、どちらも入れていません。出場した選手だけ。')),
     h('section', { class: 'ana' }, h('h2', {}, `5人の組み合わせ（${teamName}）`), luTable,
       h('p', { class: 'muted small' }, 'その5人がコートにいた間の得点と失点。回数は、その5人でコートに出た回数。')),
     h('section', { class: 'ana' }, h('h2', {}, `Qごとの数字（${teamName}）`), qTable),

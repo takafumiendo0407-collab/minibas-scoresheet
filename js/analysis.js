@@ -89,16 +89,30 @@ export function fourFactors(game) {
   return { own: side(own, opp), opp: side(opp, own) };
 }
 
-// 貢献度（EFF）：得点＋リバウンド＋アシスト＋スティール −（シュートの失敗）−（フリースローの失敗）− ターンオーバー
+// 貢献度。今の記録（ブロックは記録しない）で計算できる形にしている
+// ・EFF（Bリーグ・国際大会の公式の式）：得点＋リバウンド＋アシスト＋スティール（＋ブロック）−シュート失敗−FT失敗−ターンオーバー
+// ・ゲームスコア（NBA で使われる J.ホリンジャーの式）：得点＋0.4×FG成功−0.7×FG試投−0.4×FT失敗＋0.7×Oリバ＋0.3×Dリバ
+//   ＋スティール＋0.7×アシスト（＋0.7×ブロック）−0.4×ファウル−ターンオーバー。リバウンドの種類やファウルまで重みを付けて見る
+// ・1Qあたり：ミニバスは出る Q の数が選手で違うので、出場した Q の数で割って比べられるようにする
+export function gameScore(r) {
+  const fgm = r.p2m + r.p3m, fga = r.p2a + r.p3a;
+  const v = r.pts + 0.4 * fgm - 0.7 * fga - 0.4 * (r.fta - r.ftm) + 0.7 * r.orb + 0.3 * r.drb + r.stl + 0.7 * r.ast - 0.4 * r.pf - r.tov;
+  return Math.round(v * 10) / 10;
+}
+const perQ = (v, q) => (q ? Math.round((v / q) * 10) / 10 : null);
+
 export function efficiency(game, team) {
   return boxScore(game, team)
     .filter(r => r.quarters.length)
     .map(r => {
       const fgMiss = (r.p2a - r.p2m) + (r.p3a - r.p3m);
       const ftMiss = r.fta - r.ftm;
-      return { ...r, fgMiss, ftMiss, eff: r.pts + r.reb + r.ast + r.stl - fgMiss - ftMiss - r.tov };
+      const eff = r.pts + r.reb + r.ast + r.stl - fgMiss - ftMiss - r.tov;
+      const gmsc = gameScore(r);
+      const qp = r.quarters.length;
+      return { ...r, fgMiss, ftMiss, eff, gmsc, qp, effPerQ: perQ(eff, qp), gmscPerQ: perQ(gmsc, qp) };
     })
-    .sort((a, b) => b.eff - a.eff || b.pts - a.pts);
+    .sort((a, b) => b.gmsc - a.gmsc || b.eff - a.eff || b.pts - a.pts);
 }
 
 // 5人の組み合わせ：その5人がコートにいた間の 得点・失点。times は何回その5人になったか

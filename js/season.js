@@ -38,10 +38,10 @@ export function seasonPlayers(games) {
   for (const g of seasonGames(games)) {
     for (const r of efficiency(g, 'own')) {
       const t = map.get(r.playerId) || { playerId: r.playerId, games: 0, pts: 0, reb: 0, orb: 0, drb: 0, ast: 0, stl: 0, tov: 0, pf: 0,
-        fgm: 0, fga: 0, p3m: 0, p3a: 0, ftm: 0, fta: 0, eff: 0, plusMinus: 0 };
+        fgm: 0, fga: 0, p3m: 0, p3a: 0, ftm: 0, fta: 0, eff: 0, gmsc: 0, qp: 0, plusMinus: 0 };
       t.number = r.number; t.name = r.name;
       t.games++;
-      for (const k of ['pts', 'reb', 'orb', 'drb', 'ast', 'stl', 'tov', 'pf', 'p3m', 'p3a', 'ftm', 'fta', 'eff', 'plusMinus']) t[k] += r[k];
+      for (const k of ['pts', 'reb', 'orb', 'drb', 'ast', 'stl', 'tov', 'pf', 'p3m', 'p3a', 'ftm', 'fta', 'eff', 'gmsc', 'qp', 'plusMinus']) t[k] += r[k];
       t.fgm += r.p2m + r.p3m;
       t.fga += r.p2a + r.p3a;
       map.set(r.playerId, t);
@@ -49,13 +49,14 @@ export function seasonPlayers(games) {
   }
   return [...map.values()].map(t => {
     const per = k => (t.games ? t[k] / t.games : 0);
-    return { ...t, avg: { pts: per('pts'), reb: per('reb'), ast: per('ast'), stl: per('stl'), tov: per('tov'), eff: per('eff') } };
+    return { ...t, avg: { pts: per('pts'), reb: per('reb'), ast: per('ast'), stl: per('stl'), tov: per('tov'), eff: per('eff'), gmsc: per('gmsc'),
+      gmscPerQ: t.qp ? t.gmsc / t.qp : null } };
   }).sort((a, b) => b.avg.pts - a.avg.pts || byNumber(a, b));
 }
 
 // 選手の試合ごとの数字（成長グラフ用）。出場しなかった試合は played: false
 export const TREND_METRICS = [
-  ['pts', '得点'], ['eff', '貢献度（EFF）'], ['fgp', 'シュート成功率'], ['reb', 'リバウンド'], ['ast', 'アシスト'], ['stl', 'スティール'], ['tov', 'ターンオーバー'],
+  ['pts', '得点'], ['gmsc', '貢献度（ゲームスコア）'], ['eff', 'EFF'], ['fgp', 'シュート成功率'], ['reb', 'リバウンド'], ['ast', 'アシスト'], ['stl', 'スティール'], ['tov', 'ターンオーバー'],
 ];
 export function playerTrend(games, playerId) {
   return seasonGames(games).map(g => {
@@ -63,7 +64,7 @@ export function playerTrend(games, playerId) {
     if (!r) return { date: g.date, opponent: g.opponent || '相手', played: false };
     const fga = r.p2a + r.p3a;
     return { date: g.date, opponent: g.opponent || '相手', played: true,
-      pts: r.pts, eff: r.eff, reb: r.reb, ast: r.ast, stl: r.stl, tov: r.tov, fgp: fga ? (r.p2m + r.p3m) / fga : null };
+      pts: r.pts, eff: r.eff, gmsc: r.gmsc, reb: r.reb, ast: r.ast, stl: r.stl, tov: r.tov, fgp: fga ? (r.p2m + r.p3m) / fga : null };
   });
 }
 
