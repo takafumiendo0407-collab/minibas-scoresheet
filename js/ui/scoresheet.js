@@ -418,7 +418,7 @@ function editPanel(game) {
   }
   if (!PLAY_TYPES.includes(e.type)) {
     return h('div', { class: 'ev-panel' }, head,
-      h('p', { class: 'muted small' }, 'タイムアウトは削除だけできます。'),
+      h('p', { class: 'muted small' }, e.type === 'PT' ? 'ペイントタッチは削除だけできます。' : 'タイムアウトは削除だけできます。'),
       h('div', { class: 'ev-actions' }, addBefore, h('button', { class: 'btn danger', onclick: del }, '削除')));
   }
   const players = [...game.players[e.team]].sort(byNumber);
@@ -430,7 +430,7 @@ function editPanel(game) {
         PLAY_TYPES.map(t => h('option', { value: t, selected: t === e.type }, PLAY_LABELS[t])))),
       e.type === 'PF' ? h('label', {}, 'ファウル ', h('select', { onchange: ev => setFoulType(e, ev.target.value) },
         FOUL_TYPES.map(([v, label]) => h('option', { value: v, selected: v === (e.foulType || 'P') }, label)))) : null,
-      e.team === 'own' && SHOT_TYPES.includes(e.type)
+      SHOT_TYPES.includes(e.type)
         ? h('button', { class: 'btn small spot-btn' + (e.zone ? '' : ' empty'), onclick: () => editSpot(e) }, '位置：' + (e.zone ? ZONE_LABELS[e.zone] : 'なし')) : null),
     h('div', { class: 'ev-actions' }, addBefore, h('button', { class: 'btn danger', onclick: del }, '削除')));
 }

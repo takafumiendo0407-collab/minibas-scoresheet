@@ -5,9 +5,13 @@ import { addEvent, undo, onCourt, currentQuarter, quarterLabel, playerById, PLAY
 import { score, teamFouls, timeouts, boxScore, shotChart } from '../stats.js';
 import { courtSvg, spotFromClick, zonePanel, heatPanel } from './court.js';
 
-// 記録の版：detail（詳細版：自チームのシュートの場所をコート図で入れる）、simple（簡易版：場所は入れない）
+// 記録の版：detail（詳細版：シュートの場所をコート図で入れる。相手も入れるかは「位置：」で選ぶ）、simple（簡易版：場所は入れない）
 // mini（ミニコート）：記録はすぐ確定し、余裕があれば記録画面のミニコートを押して直前のシュートに位置を付ける
 const SHOT_MODES = [['simple', '簡易版'], ['mini', 'ミニコート（あとで押せる）'], ['detail', '詳細版（毎回コート図）']];
+// 位置を入れるチーム
+export const SHOT_TEAMS = [['own', '位置：自チームだけ'], ['both', '位置：両チーム']];
+export const spotTeamOK = (team, shotTeams) => team === 'own' || shotTeams === 'both';
+const teamMark = team => (team === 'own' ? '自' : '相');
 
 // シュートの場所を聞く。{zone, x, y}、場所なしは {}、キャンセルは null
 // current：いまの位置（{x, y}。輪で囲んで見せる）、noneLabel：「場所なし」ボタンの文字
@@ -39,17 +43,23 @@ let selected = null; // { team, id, where: 'court' | 'bench' }
 let pendingShot = null;
 
 // 試合中に開くシュート図。「エリア別の成功率」と「打った場所のヒートマップ」を横に並べる
+let heatTeam = 'own';
 function openHeatmap(game, q) {
   let playerId = '', onlyQ = false;
+  const placedTeams = ['own', 'opp'].filter(t => game.events.some(e => e.team === t && SHOT_TYPES.includes(e.type) && (e.x != null || e.zone)));
+  if (!placedTeams.includes(heatTeam)) heatTeam = placedTeams[0] || 'own';
   const box = h('div', { class: 'modal heat-modal', role: 'dialog', 'aria-modal': 'true' });
   const overlay = h('div', { class: 'modal-overlay', onclick: ev => { if (ev.target === overlay) overlay.remove(); } }, box);
-  const shooters = new Set(game.events.filter(e => e.team === 'own' && SHOT_TYPES.includes(e.type)).map(e => e.playerId));
-  const players = [...game.players.own].sort(byNumber).filter(p => shooters.has(p.id));
+  const teamName = state.store.getSettings().teamName || '自チーム';
   const pctText = (m, a) => (a ? (Math.round((m / a) * 1000) / 10).toFixed(1) + '%' : '-') + `（${m}/${a}）`;
   const draw = () => {
-    const evs = game.events.filter(e => e.team === 'own' && (!onlyQ || e.q === q) && (!playerId || e.playerId === playerId));
+    const team = heatTeam;
+    const shooters = new Set(game.events.filter(e => e.team === team && SHOT_TYPES.includes(e.type)).map(e => e.playerId));
+    const players = [...game.players[team]].sort(byNumber).filter(p => shooters.has(p.id));
+    if (playerId && !players.some(p => p.id === playerId)) playerId = '';
+    const evs = game.events.filter(e => e.team === team && (!onlyQ || e.q === q) && (!playerId || e.playerId === playerId));
     const g = { ...game, events: evs };
-    const c = shotChart(g, 'own');
+    const c = shotChart(g, team);
     const all = Object.values(c.zones).reduce((s, z) => s + z.a, 0) + c.none.a;
     const n = t => evs.filter(e => e.type === t).length;
     const p2 = [n('P2M'), n('P2M') + n('P2X')], p3 = [n('P3M'), n('P3M') + n('P3X')], ft = [n('FTM'), n('FTM') + n('FTX')];
@@ -57,6 +67,9 @@ function openHeatmap(game, q) {
     box.replaceChildren(
       h('div', { class: 'heat-head' },
         h('b', {}, 'シュート図'),
+        // どちらのチームの図かがわかるように、切り替えはいつも出す（位置の入っていないチームは押せない）
+        h('span', { class: 'seg heat-team' }, ['own', 'opp'].map(t => h('button', {
+          class: 'chip' + (t === team ? ' on' : ''), disabled: !placedTeams.includes(t), onclick: () => { heatTeam = t; draw(); } }, t === 'own' ? teamName : (game.opponent || '相手')))),
         h('div', { class: 'spacer' }),
         h('button', { class: 'btn', onclick: () => overlay.remove() }, '閉じる')),
       h('div', { class: 'heat-filters' },
@@ -93,6 +106,7 @@ export function describe(game, e) {
   if (e.type === 'TIMEOUT') return `${side} タイムアウト`;
   if (e.type === 'LINEUP') return `${side} メンバー決定`;
   if (e.type === 'QEND') return 'クォーター終了';
+  if (e.type === 'PT') return `${side} ペイントタッチ${p ? ' #' + p.number : ''}`;
   const where = SHOT_TYPES.includes(e.type) && ZONE_LABELS[e.zone] ? `（${ZONE_LABELS[e.zone]}）` : '';
   const foul = e.type === 'PF' && e.foulType && e.foulType !== 'P' ? `（${e.foulType === 'O' ? 'オフェンス' : e.foulType}）` : '';
   return `${side} #${p?.number ?? '?'} ${PLAY_LABELS[e.type]}${where}${foul}`;
@@ -125,20 +139,21 @@ export function renderGame(root) {
     renderGame(root);
   };
 
-  // 自チームのシュートだけ、場所を聞く（相手チームは聞かない）
+  // シュートの場所を聞く（相手チームは「位置：両チーム」のときだけ）
   const shotMode = state.store.getSettings().shotInput || 'simple';
+  const shotTeams = state.store.getSettings().shotTeams || 'own';
   const tapPlay = async type => {
     if (!selected) return toast('先に選手を押してください', 'error');
     const base = { q, team: selected.team, type, playerId: selected.id };
-    if (selected.team === 'own' && SHOT_TYPES.includes(type) && shotMode === 'detail') {
+    if (spotTeamOK(selected.team, shotTeams) && SHOT_TYPES.includes(type) && shotMode === 'detail') {
       const p = playerById(game, selected.id);
-      const spot = await pickShotSpot(`#${p?.number} ${PLAY_LABELS[type]}`, type);
+      const spot = await pickShotSpot(`${teamMark(selected.team)} #${p?.number} ${PLAY_LABELS[type]}`, type);
       if (!spot) return;
       return commit(addEvent(game, { ...base, ...spot }));
     }
     const g = addEvent(game, base);
-    const isOwnShot = selected.team === 'own' && SHOT_TYPES.includes(type) && shotMode === 'mini';
-    commit(g, isOwnShot ? g.events.at(-1).id : null);
+    const canPlace = spotTeamOK(selected.team, shotTeams) && SHOT_TYPES.includes(type) && shotMode === 'mini';
+    commit(g, canPlace ? g.events.at(-1).id : null);
   };
 
   const playerBtn = (team, p, where) => {
@@ -158,10 +173,17 @@ export function renderGame(root) {
     return h('section', { class: 'team-panel ' + team },
       h('div', { class: 'team-head' }, h('strong', {}, title),
         h('span', { class: 'tf' + (tf[team] >= 5 ? ' over' : '') }, `チームF ${tf[team]}`),
-        h('span', {}, `TO ${toCount(team)}`)),
+        h('span', {}, `TO ${toCount(team)}`),
+        h('span', { class: 'pt-count' }, `PT ${game.events.filter(e => e.type === 'PT' && e.team === team).length}`)),
       h('div', { class: 'court' }, onCourtPlayers.map(p => playerBtn(team, p, 'court'))),
       h('div', { class: 'bench-label' }, 'ベンチ（押してからコート上の選手を押すと交代）'),
       h('div', { class: 'bench' }, bench.map(p => playerBtn(team, p, 'bench'))),
+      // ペイントタッチ：1回押すと1つ数える。この チームの選手を選んでいれば、その選手にも付ける
+      h('button', { class: 'btn paint-touch', onclick: () => {
+        const pid = selected && selected.team === team && selected.where === 'court' ? selected.id : null;
+        commit(addEvent(game, { q, team, type: 'PT', ...(pid ? { playerId: pid } : {}) }));
+        toast(`${title} ペイントタッチ ${game.events.filter(e => e.type === 'PT' && e.team === team).length + 1}`);
+      } }, 'ペイントタッチ'),
       h('button', { class: 'btn timeout', onclick: async () => {
         if (await ask(`${title} のタイムアウトを記録しますか？`, { ok: '記録する' })) commit(addEvent(game, { q, team, type: 'TIMEOUT' }));
       } }, 'タイムアウト'));
@@ -204,15 +226,16 @@ export function renderGame(root) {
 
   const recent = game.events.slice(-3).reverse();
 
-  // ミニコート：直前の自チームのシュートに位置を付ける
+  // ミニコート：直前のシュートに位置を付ける（図には、そのチームの入れ済みのシュートを出す）
   const miniCourt = () => {
     const pend = pendingShot ? game.events.at(-1) : null;
-    const pts = game.events.filter(e => e.team === 'own' && SHOT_TYPES.includes(e.type) && e.x != null)
+    const showTeam = pend?.team || 'own';
+    const pts = game.events.filter(e => e.team === showTeam && SHOT_TYPES.includes(e.type) && e.x != null)
       .map(e => ({ x: e.x, y: e.y, made: e.type === 'P2M' || e.type === 'P3M' }));
     const court = h('div', { class: 'mini-court' + (pend ? ' waiting' : '') });
     court.innerHTML = courtSvg({ points: pts, type: pend?.type });
     court.firstChild.addEventListener('click', ev => {
-      if (!pend) return toast('自チームの 2P・3P を記録してから押してください', 'error');
+      if (!pend) return toast(shotTeams === 'both' ? '2P・3P を記録してから押してください' : '自チームの 2P・3P を記録してから押してください', 'error');
       const spot = spotFromClick(ev);
       if (!spotFits(pend.type, spot.x, spot.y)) return toast(spotHint(pend.type), 'error');
       pendingShot = null;
@@ -222,21 +245,27 @@ export function renderGame(root) {
     const p = pend ? playerById(game, pend.playerId) : null;
     return h('div', { class: 'mini-wrap' }, court,
       h('div', { class: 'mini-note' + (pend ? ' waiting' : '') }, pend
-        ? [h('b', {}, `#${p?.number} ${PLAY_LABELS[pend.type]}`), h('br'), '位置を付けるなら、コートを押す', h('br'), h('span', { class: 'muted' }, '押さずに次の記録へ進んでもOK')]
-        : h('span', { class: 'muted' }, '自チームの 2P・3P を記録すると、ここで位置を付けられます')));
+        ? [h('b', {}, `${teamMark(pend.team)} #${p?.number} ${PLAY_LABELS[pend.type]}`), h('br'), '位置を付けるなら、コートを押す', h('br'), h('span', { class: 'muted' }, '押さずに次の記録へ進んでもOK')]
+        : h('span', { class: 'muted' }, (shotTeams === 'both' ? '' : '自チームの ') + '2P・3P を記録すると、ここで位置を付けられます')));
   };
-  const hasPlaced = game.events.some(e => e.team === 'own' && SHOT_TYPES.includes(e.type) && (e.x != null || e.zone));
+  const hasPlaced = game.events.some(e => SHOT_TYPES.includes(e.type) && (e.x != null || e.zone));
   root.append(
     h('header', { class: 'scorebar' },
       h('button', { class: 'btn small', onclick: () => { selected = null; showScreen('home'); } }, 'ホーム'),
       h('div', { class: 'score' }, h('span', { class: 'tname' }, teamName), h('b', {}, s.own), ' - ', h('b', {}, s.opp), h('span', { class: 'tname' }, game.opponent || '相手')),
       h('div', { class: 'quarter' }, quarterLabel(q)),
       h('div', { class: 'spacer' }),
-      h('select', { class: 'shot-mode', title: '詳細版は、自チームのシュートの場所も入れます', onchange: ev => {
+      h('select', { class: 'shot-mode', title: '詳細版は、シュートの場所も入れます', onchange: ev => {
         state.store.saveSettings({ shotInput: ev.target.value });
         root.replaceChildren();
         renderGame(root);
       } }, SHOT_MODES.map(([v, label]) => h('option', { value: v, selected: v === shotMode }, label))),
+      shotMode !== 'simple' ? h('select', { class: 'shot-mode', title: '相手チームのシュートも位置を入れるか', onchange: ev => {
+        state.store.saveSettings({ shotTeams: ev.target.value });
+        pendingShot = null;
+        root.replaceChildren();
+        renderGame(root);
+      } }, SHOT_TEAMS.map(([v, label]) => h('option', { value: v, selected: v === shotTeams }, label))) : null,
       hasPlaced ? h('button', { class: 'btn', onclick: () => openHeatmap(game, q) }, 'シュート図') : null,
       h('button', { class: 'btn', onclick: () => { selected = null; showScreen('scoresheet', { from: 'game' }); } }, 'スコアシート'),
       h('button', { class: 'btn', title: '使い方', onclick: () => { selected = null; showScreen('help', { from: 'game', topic: 'plays' }); } }, '？'),

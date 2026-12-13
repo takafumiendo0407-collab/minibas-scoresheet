@@ -47,7 +47,7 @@ export function findRuns(game, min = 6) {
 
 // チームの合計（相手も同じ形で出す）
 export function teamTotals(game, team, filter = () => true) {
-  const t = { fgm: 0, fga: 0, p3m: 0, p3a: 0, ftm: 0, fta: 0, orb: 0, drb: 0, ast: 0, stl: 0, tov: 0, pf: 0, pts: 0 };
+  const t = { fgm: 0, fga: 0, p3m: 0, p3a: 0, ftm: 0, fta: 0, orb: 0, drb: 0, ast: 0, stl: 0, tov: 0, pf: 0, pts: 0, pt: 0 };
   for (const e of game.events) {
     if (e.team !== team || !filter(e)) continue;
     if (FGA.includes(e.type)) t.fga++;
@@ -62,6 +62,7 @@ export function teamTotals(game, team, filter = () => true) {
     if (e.type === 'STL') t.stl++;
     if (e.type === 'TOV') t.tov++;
     if (e.type === 'PF') t.pf++;
+    if (e.type === 'PT') t.pt++;
     if (POINTS[e.type]) t.pts += POINTS[e.type];
   }
   return t;

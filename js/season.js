@@ -84,13 +84,13 @@ export function winLossFactors(games) {
   return { win: pack(rs.filter(r => r.result === 'W')), loss: pack(rs.filter(r => r.result === 'L')) };
 }
 
-// シーズン全体のシュートの場所（自チーム）
-export function seasonShotChart(games, playerId = null) {
+// シーズン全体のシュートの場所（team：own 自チーム／opp 相手チーム＝打たれた場所）
+export function seasonShotChart(games, playerId = null, team = 'own') {
   const zones = Object.fromEntries(SHOT_ZONES.map(([k]) => [k, { m: 0, a: 0 }]));
   const none = { m: 0, a: 0 };
   const points = [];
   for (const g of seasonGames(games)) {
-    const c = shotChart(g, 'own', playerId);
+    const c = shotChart(g, team, playerId);
     for (const [k] of SHOT_ZONES) { zones[k].m += c.zones[k].m; zones[k].a += c.zones[k].a; }
     none.m += c.none.m; none.a += c.none.a;
     points.push(...c.points);

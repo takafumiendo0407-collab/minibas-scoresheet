@@ -243,6 +243,58 @@ export function renderNewGame(root, params = {}) {
   };
   updatePreview();
 
+  // 相手の背番号の入れ方：range（4-18 のように文字で）／ keypad（数字キーパッドで1人ずつ）。前回の入れ方を覚えておく
+  let oppMode = store.getSettings().oppInput === 'keypad' ? 'keypad' : 'range';
+  // キーパッドで新しい試合を始めるときは空から（範囲の初期値 4-18 は入れない）
+  let oppList = editing || oppMode === 'range' ? parseNumbers(f.oppText) : [];
+  let typed = '';
+  const oppNumbers = () => (oppMode === 'keypad' ? [...oppList] : parseNumbers(f.oppText));
+  const oppBox = h('div', { class: 'opp-box' });
+  const drawOpp = () => {
+    const modeBtn = (m, label) => h('button', { type: 'button', class: 'btn small' + (oppMode === m ? ' primary' : ''), onclick: () => {
+      if (m === oppMode) return;
+      if (m === 'keypad') oppList = parseNumbers(f.oppText);
+      else { f.oppText = oppList.join(','); updatePreview(); }
+      oppMode = m;
+      typed = '';
+      store.saveSettings({ ...store.getSettings(), oppInput: m });
+      drawOpp();
+    } }, label);
+    const head = h('div', { class: 'field-label opp-head' }, '相手の背番号', h('span', { class: 'seg' }, modeBtn('range', '範囲で入力'), modeBtn('keypad', 'キーパッド')));
+    if (oppMode === 'range') {
+      return oppBox.replaceChildren(head,
+        h('input', { type: 'text', value: f.oppText, inputmode: 'numeric', placeholder: '例：4-18 や 4,5,7', oninput: e => { f.oppText = e.target.value; updatePreview(); } }),
+        preview);
+    }
+    const add = () => {
+      const n = normNumber(typed);
+      if (n === null) return toast('背番号は 0〜99 か 00 です', 'error');
+      if (oppList.includes(n)) { typed = ''; drawOpp(); return toast(`#${n} はもう入っています`, 'error'); }
+      oppList = [...oppList, n].sort((a, b) => byNumber({ number: a }, { number: b }));
+      typed = '';
+      drawOpp();
+    };
+    const key = k => h('button', { type: 'button', class: 'key', onclick: () => {
+      if (k === '消す') typed = typed.slice(0, -1);
+      else if (typed.length < 2) typed += k;
+      drawOpp();
+    } }, k);
+    oppBox.replaceChildren(head,
+      h('div', { class: 'opp-list' },
+        oppList.length ? oppList.map(n => h('button', { type: 'button', class: 'chip opp-chip', title: '押すと消す', onclick: () => { oppList = oppList.filter(x => x !== n); drawOpp(); } }, `#${n}`, h('span', { class: 'x' }, '×')))
+          : h('span', { class: 'muted' }, 'まだ入っていません'),
+        oppList.length ? h('span', { class: 'muted' }, `　${oppList.length} 人`) : null),
+      h('div', { class: 'keypad' },
+        h('div', { class: 'key-display' + (typed ? '' : ' empty') }, typed ? '#' + typed : '番号を押す'),
+        h('div', { class: 'key-grid' },
+          ['1', '2', '3', '4', '5', '6', '7', '8', '9', '消す', '0'].map(key),
+          h('button', { type: 'button', class: 'key enter', disabled: !typed, onclick: add }, '追加')),
+        oppList.length ? h('button', { type: 'button', class: 'btn small', onclick: async () => {
+          if (await ask('入れた背番号をすべて消しますか？', { ok: '消す', danger: true })) { oppList = []; drawOpp(); }
+        } }, 'すべて消す') : null));
+  };
+  drawOpp();
+
   const text = (label, key, attrs = {}) => h('label', { class: 'field' }, h('span', {}, label),
     h('input', { type: 'text', value: f[key], oninput: e => { f[key] = e.target.value; if (key === 'oppText') updatePreview(); }, ...attrs }));
 
@@ -256,7 +308,7 @@ export function renderNewGame(root, params = {}) {
     // この試合で使う番号（ビブスのときはビブス番号。無い選手はユニホームの番号）
     const own = roster.filter(p => f.selected.has(p.id)).map(p => ({ id: p.id, name: p.name, number: numberOf(p) }));
     if (new Set(own.map(p => p.number)).size !== own.length) return toast('この試合の番号が重なっています（ビブス番号を確認してください）', 'error');
-    const opp = parseNumbers(f.oppText);
+    const opp = oppNumbers();
     if (own.length < 5) return toast('自チームの出場選手を5人以上選んでください', 'error');
     if ((own.length > OFFICIAL_MAX || opp.length > OFFICIAL_MAX)
       && !(await ask(`公式戦は各チーム ${OFFICIAL_MAX} 人までです（自チーム ${own.length} 人・相手 ${opp.length} 人）。練習試合などとして、このまま始めますか？`, { ok: 'このまま始める' }))) return;
@@ -284,8 +336,7 @@ export function renderNewGame(root, params = {}) {
         text('大会名（任意）', 'tournament'),
         text('会場（任意）', 'venue'),
         text('相手チーム名', 'opponent'),
-        text('相手の背番号（例：4-18 や 4,5,7）', 'oppText', { inputmode: 'numeric' }),
-        preview,
+        oppBox,
         // ユニホームの淡いほうがスコアシートのチームA（上側）、濃いほうがチームB（下側）
         h('label', { class: 'field' }, h('span', {}, '自チームのユニホーム'),
           h('select', { onchange: e => { info.uniform = e.target.value; } },

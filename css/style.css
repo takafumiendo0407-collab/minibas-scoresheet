@@ -439,3 +439,26 @@ table.events .spot-btn.empty { color: #9ca3af; border-style: dashed; }
 .swap-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 6px 0 10px; }
 .swap-btn { text-align: left; min-height: 44px; }
 .swap-btn span { font-size: 11px; }
+/* 相手の背番号：キーパッドで入れる */
+.opp-box { margin-bottom: 12px; }
+.opp-head { display: flex; align-items: center; gap: 10px; }
+.opp-box > input { width: 100%; }
+.opp-list { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; min-height: 44px; }
+.opp-chip { cursor: pointer; font-weight: bold; }
+.opp-chip .x { color: #9ca3af; font-weight: normal; margin-left: 2px; }
+.keypad { display: flex; flex-direction: column; gap: 6px; width: 260px; }
+.key-display { font-size: 26px; font-weight: bold; text-align: center; padding: 6px; border: 2px solid var(--line); border-radius: 10px; background: #fff; }
+.key-display.empty { font-size: 15px; font-weight: normal; color: #9ca3af; padding: 13px 6px; }
+.key-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.key { font-size: 22px; min-height: 54px; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; touch-action: manipulation; }
+.key:active { background: #e5e7eb; }
+.key.enter { background: #2563eb; color: #fff; border-color: #2563eb; font-size: 18px; }
+.key.enter:disabled { opacity: .4; }
+.btn.paint-touch { margin-top: auto; background: #fef3c7; border-color: #f59e0b; font-weight: bold; }
+.btn.paint-touch + .btn.timeout { margin-top: 6px; }
+.pt-count { color: #b45309; }
+.heat-team { display: inline-flex; gap: 6px; margin-left: 10px; }
+.heat-team .chip { min-height: 36px; cursor: pointer; }
+.heat-team .chip.on { background: #2563eb; color: #fff; border-color: #2563eb; }
+.heat-team .chip:disabled { opacity: .4; cursor: default; }
+.shot-team { display: inline-flex; gap: 6px; margin: 0 10px 8px 0; }

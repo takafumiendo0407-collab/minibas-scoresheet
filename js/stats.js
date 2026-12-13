@@ -58,14 +58,14 @@ function emptyRow(p) {
   return {
     playerId: p.id, number: p.number, name: p.name || '',
     pts: 0, p2m: 0, p2a: 0, p3m: 0, p3a: 0, ftm: 0, fta: 0,
-    orb: 0, drb: 0, reb: 0, ast: 0, stl: 0, tov: 0, pf: 0,
+    orb: 0, drb: 0, reb: 0, ast: 0, stl: 0, tov: 0, pf: 0, pt: 0,
     quarters: [], plusMinus: 0,
   };
 }
 
 const COUNT = {
   P2M: ['p2m', 'p2a'], P2X: ['p2a'], P3M: ['p3m', 'p3a'], P3X: ['p3a'], FTM: ['ftm', 'fta'], FTX: ['fta'],
-  ORB: ['orb', 'reb'], DRB: ['drb', 'reb'], AST: ['ast'], STL: ['stl'], TOV: ['tov'], PF: ['pf'],
+  ORB: ['orb', 'reb'], DRB: ['drb', 'reb'], AST: ['ast'], STL: ['stl'], TOV: ['tov'], PF: ['pf'], PT: ['pt'],
 };
 
 export function boxScore(game, team) {
@@ -152,7 +152,7 @@ function freeThrowsAfter(game, i) {
   let n = 0;
   for (let k = i + 1; k < game.events.length; k++) {
     const e = game.events[k];
-    if (e.type === 'SUB' || e.type === 'TIMEOUT') continue;
+    if (e.type === 'SUB' || e.type === 'TIMEOUT' || e.type === 'PT') continue;
     if (e.team !== team && (e.type === 'FTM' || e.type === 'FTX')) { n++; continue; }
     if (n === 0 && e.team !== team && (e.type === 'P2M' || e.type === 'P3M')) continue;
     break;

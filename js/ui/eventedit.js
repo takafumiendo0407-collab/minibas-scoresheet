@@ -23,10 +23,10 @@ export async function setFoulType(e, foulType) {
   setGame(g);
 }
 
-// 自チームのシュートは、位置をコート図で直せる
+// シュートの位置をコート図で直す（両チーム）
 export async function editSpot(e) {
   const p = playerById(state.game, e.playerId);
-  const spot = await pickShotSpot(`#${p?.number} ${PLAY_LABELS[e.type]}`, e.type, { current: e, noneLabel: '位置を消す' });
+  const spot = await pickShotSpot(`${e.team === 'own' ? '自' : '相'} #${p?.number} ${PLAY_LABELS[e.type]}`, e.type, { current: e, noneLabel: '位置を消す' });
   if (spot == null) return;
   setGame(replaceEvent(state.game, e.id, { zone: spot.zone || null, x: spot.x ?? null, y: spot.y ?? null }));
 }
@@ -87,10 +87,10 @@ export async function addEventAfter(index, title = null) {
   if (!pick) return;
   let ev = { ...pick, q: anchor.q };
   if (pick.type === 'PF') ev.foulType = 'P';
-  // 自チームの 2P・3P は、続けて位置も入れられる（「場所なしで記録」も可）
-  if (pick.team === 'own' && SHOT_TYPES.includes(pick.type)) {
+  // 2P・3P は、続けて位置も入れられる（「場所なしで記録」も可）。相手は「位置：両チーム」のときだけ
+  if ((pick.team === 'own' || state.store.getSettings().shotTeams === 'both') && SHOT_TYPES.includes(pick.type)) {
     const p = playerById(game, pick.playerId);
-    const spot = await pickShotSpot(`#${p?.number} ${PLAY_LABELS[pick.type]}`, pick.type);
+    const spot = await pickShotSpot(`${pick.team === 'own' ? '自' : '相'} #${p?.number} ${PLAY_LABELS[pick.type]}`, pick.type);
     if (!spot) return;
     ev = { ...ev, ...spot };
   }

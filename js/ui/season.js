@@ -137,14 +137,20 @@ export function renderSeason(root) {
 
   // 6. シュート分布
   const shooters = players.filter(p => p.fga);
-  const sp = shooters.some(p => p.playerId === params.shotPlayer) ? params.shotPlayer : '';
-  const chart = seasonShotChart(games, sp || null);
-  const shotBox = chart.points.length
+  const oppChart = seasonShotChart(games, null, 'opp');
+  const shotTeam = params.shotTeam === 'opp' && oppChart.points.length ? 'opp' : 'own';
+  const sp = shotTeam === 'own' && shooters.some(p => p.playerId === params.shotPlayer) ? params.shotPlayer : '';
+  const chart = shotTeam === 'opp' ? oppChart : seasonShotChart(games, sp || null);
+  const ownHas = seasonShotChart(games).points.length > 0;
+  const teamSel = oppChart.points.length ? h('select', { onchange: e => go({ shotTeam: e.target.value, shotPlayer: '' }) },
+    h('option', { value: 'own', selected: shotTeam === 'own' }, '自チームのシュート'),
+    h('option', { value: 'opp', selected: shotTeam === 'opp' }, '相手チームのシュート（打たれた場所）')) : null;
+  const shotBox = chart.points.length || (shotTeam === 'own' && oppChart.points.length)
     ? h('div', {},
-      h('div', { class: 'heat-filters' },
-        h('select', { onchange: e => go({ shotPlayer: e.target.value }) },
+      h('div', { class: 'heat-filters' }, teamSel,
+        shotTeam === 'own' && ownHas ? h('select', { onchange: e => go({ shotPlayer: e.target.value }) },
           h('option', { value: '' }, '全員'),
-          [...shooters].sort(byNumber).map(p => h('option', { value: p.playerId, selected: p.playerId === sp }, `#${p.number} ${p.name || ''}`)))),
+          [...shooters].sort(byNumber).map(p => h('option', { value: p.playerId, selected: p.playerId === sp }, `#${p.number} ${p.name || ''}`))) : null),
       h('div', { class: 'shot-pair' }, zonePanel(chart), heatPanel(chart.points)),
       h('p', { class: 'muted small' }, `位置のあるシュート ${chart.points.length}本で集計（位置なし ${chart.none.a}本は含まない）`))
     : h('p', { class: 'muted' }, 'シュートの位置が入った試合がまだありません。');

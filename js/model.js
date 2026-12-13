@@ -6,6 +6,7 @@ export const PLAY_LABELS = {
   P2M: '2P成功', P2X: '2P失敗', P3M: '3P成功', P3X: '3P失敗', FTM: 'FT成功', FTX: 'FT失敗',
   ORB: 'Oリバウンド', DRB: 'Dリバウンド', AST: 'アシスト', STL: 'スティール', TOV: 'ターンオーバー', PF: 'ファウル',
   SUB: '交代', LINEUP: 'メンバー', TIMEOUT: 'タイムアウト', QEND: 'Q終了',
+  PT: 'ペイントタッチ', // ボールがペイントエリアに入った回数（チームで数える。選手を選んでいればその選手にも付く）
 };
 
 // シュートの場所（エリア）。左右は、ゴールに向かって攻める選手から見た向き
@@ -28,9 +29,14 @@ export function hasSpot(e) {
   return e.x != null || !!e.zone;
 }
 
+// 位置を入れるシュート。teams：own（自チームだけ）／both（相手も）
+export function placeShots(game, teams = 'own') {
+  return game.events.filter(e => (teams === 'both' || e.team === 'own') && SHOT_TYPES.includes(e.type));
+}
+
 // from 番目以降で、位置が入っていない最初のシュートの番号（なければ -1）
-export function nextUnplacedShot(game, from = 0) {
-  const shots = ownShots(game);
+export function nextUnplacedShot(game, from = 0, teams = 'own') {
+  const shots = placeShots(game, teams);
   for (let i = Math.max(0, from); i < shots.length; i++) if (!hasSpot(shots[i])) return i;
   return -1;
 }
@@ -289,6 +295,13 @@ export function replacePlayer(game, team, oldId, newPlayer) {
   });
   const g = withPlayers(game, team, game.players[team].map(p => (p.id === oldId ? np : p)));
   return { game: { ...g, events } };
+}
+
+// ペイントタッチの数（チーム・Qごと）
+export function paintTouches(game) {
+  const out = { own: {}, opp: {} };
+  for (const e of game.events) if (e.type === 'PT') out[e.team][e.q] = (out[e.team][e.q] || 0) + 1;
+  return out;
 }
 
 // ---- コートに出た選手（メンバー決定・交代）を直す ----

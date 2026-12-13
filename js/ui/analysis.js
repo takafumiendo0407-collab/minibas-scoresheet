@@ -4,6 +4,7 @@ import { state, showScreen } from './app.js';
 import { quarterLabel } from '../model.js';
 import { score } from '../stats.js';
 import { scoreFlow, findRuns, fourFactors, efficiency, lineups, quarterTeamStats } from '../analysis.js';
+import { paintTouches } from '../model.js';
 
 const OWN_C = '#2563eb', OPP_C = '#c2410c';
 const pctText = v => (v == null ? '-' : (Math.round(v * 1000) / 10).toFixed(1) + '%');
@@ -131,6 +132,17 @@ export function renderAnalysis(root) {
       h('td', {}, quarterLabel(r.q)), h('td', {}, r.pts), h('td', {}, `${r.fgm}/${r.fga}`), h('td', {}, pctText(r.fga ? r.fgm / r.fga : null)),
       h('td', {}, `${r.ftm}/${r.fta}`), h('td', {}, r.orb), h('td', {}, r.drb), h('td', {}, r.tov), h('td', {}, r.pf)))));
 
+  // 7. ペイントタッチ（記録したときだけ）
+  const ptc = paintTouches(game);
+  const hasPT = game.events.some(e => e.type === 'PT');
+  const ptQs = [...new Set(game.events.map(e => e.q).filter(Boolean))].sort((a, b) => a - b);
+  const ptSum = t => Object.values(ptc[t]).reduce((a, b) => a + b, 0);
+  const ptRow = (t, label) => h('tr', {}, h('th', {}, label), ptQs.map(q => h('td', {}, ptc[t][q] || 0)), h('td', {}, h('b', {}, ptSum(t))));
+  const ptTable = h('table', { class: 'stats ana-table' },
+    h('thead', {}, h('tr', {}, h('th', {}), ptQs.map(q => h('th', {}, quarterLabel(q))), h('th', {}, '計'))),
+    h('tbody', {}, ptRow('own', teamName), ptRow('opp', oppName)));
+  const ptByPlayer = efficiencyRowsPT(game);
+
   root.append(
     h('header', { class: 'topbar' },
       h('button', { class: 'btn', onclick: () => showScreen('review') }, '振り返りに戻る'),
@@ -147,5 +159,15 @@ export function renderAnalysis(root) {
       h('p', { class: 'muted small' }, 'EFF ＝ 得点＋リバウンド＋アシスト＋スティール − シュート失敗 − FT失敗 − ターンオーバー。出場した選手だけ。')),
     h('section', { class: 'ana' }, h('h2', {}, `5人の組み合わせ（${teamName}）`), luTable,
       h('p', { class: 'muted small' }, 'その5人がコートにいた間の得点と失点。回数は、その5人でコートに出た回数。')),
-    h('section', { class: 'ana' }, h('h2', {}, `Qごとの数字（${teamName}）`), qTable));
+    h('section', { class: 'ana' }, h('h2', {}, `Qごとの数字（${teamName}）`), qTable),
+    hasPT ? h('section', { class: 'ana' }, h('h2', {}, 'ペイントタッチ（ボールがペイントエリアに入った回数）'), ptTable,
+      ptByPlayer.length ? h('p', { class: 'muted small' }, `選手別（${teamName}）：` + ptByPlayer.map(([p, n]) => `#${p.number} ${n}回`).join('、')) : null,
+      h('p', { class: 'muted small' }, '多いほど、ゴールに近いところまで攻め込めています。')) : null);
+}
+
+// 自チームの選手別ペイントタッチ（選手を選んで記録した分だけ）
+function efficiencyRowsPT(game) {
+  const n = {};
+  for (const e of game.events) if (e.type === 'PT' && e.team === 'own' && e.playerId) n[e.playerId] = (n[e.playerId] || 0) + 1;
+  return game.players.own.filter(p => n[p.id]).sort((a, b) => n[b.id] - n[a.id]).map(p => [p, n[p.id]]);
 }
