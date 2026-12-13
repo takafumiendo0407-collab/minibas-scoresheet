@@ -60,16 +60,17 @@ function chooseNewEvent(game, index, title = null) {
         h('div', { class: 'add-row' },
           h('button', { class: 'chip' + (team === 'own' ? ' on' : ''), onclick: () => { team = 'own'; draw(); } }, '自チーム'),
           h('button', { class: 'chip' + (team === 'opp' ? ' on' : ''), onclick: () => { team = 'opp'; draw(); } }, game.opponent || '相手')),
-        h('div', { class: 'muted' }, '選手（その時コートにいた選手が先頭）'),
+        h('div', { class: 'muted' }, type === 'PT' ? '選手（ペイントタッチは選ばなくてもよい。選ぶとその選手にも付く）' : '選手（その時コートにいた選手が先頭）'),
         h('div', { class: 'add-players' }, ordered.map(p => h('button', {
           class: 'pick' + (p.id === playerId ? ' on' : '') + (court.includes(p.id) ? '' : ' bench'),
-          onclick: () => { playerId = p.id; draw(); } }, `#${p.number}`))),
+          onclick: () => { playerId = playerId === p.id && type === 'PT' ? null : p.id; draw(); } }, `#${p.number}`))),
         h('div', { class: 'muted' }, '種類'),
-        h('div', { class: 'add-types' }, PLAY_TYPES.map(t => h('button', {
+        h('div', { class: 'add-types' }, [...PLAY_TYPES, 'PT'].map(t => h('button', {
           class: 'pick' + (t === type ? ' on' : ''), onclick: () => { type = t; draw(); } }, PLAY_LABELS[t]))),
         h('div', { class: 'modal-actions' },
           h('button', { class: 'btn big', onclick: () => close(null) }, 'やめる'),
           h('button', { class: 'btn big primary', onclick: () => {
+            if (type === 'PT') return close({ team, type, ...(playerId ? { playerId } : {}) });
             if (!playerId || !type) return toast('選手と種類を選んでください', 'error');
             close({ team, playerId, type });
           } }, '追加する')));
