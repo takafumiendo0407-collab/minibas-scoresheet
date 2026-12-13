@@ -6,7 +6,7 @@ import { boxScore, quarterScores, score, pct, shotChart } from '../stats.js';
 import { courtSvg, heatPanel } from './court.js';
 import { sendGame } from '../sync.js';
 import { describe, pickShotSpot } from './game.js';
-import { FOUL_TYPES, addEventAfter, editSpot, changeType, setFoulType } from './eventedit.js';
+import { FOUL_TYPES, addEventAfter, editSpot, changeType, setFoulType, removeUnusedOppButton } from './eventedit.js';
 
 
 export function statsTable(game, team) {
@@ -156,6 +156,7 @@ export function renderReview(root) {
       h('button', { class: 'btn primary', onclick: () => showScreen('analysis') }, 'この試合の分析')),
     h('div', { class: 'row-actions' },
       h('button', { class: 'btn', onclick: () => showScreen('review', { showEvents: !showEvents }) }, showEvents ? '記録の一覧を閉じる' : '記録の一覧（修正・削除）'),
+      removeUnusedOppButton(game),
       game.status === 'final' ? h('button', { class: 'btn', onclick: async () => {
         if (!(await ask('試合終了を取り消して、入力画面に戻りますか？', { ok: '入力画面に戻る' }))) return;
         let g = { ...game, status: 'live' };

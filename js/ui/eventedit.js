@@ -1,6 +1,7 @@
 // 記録の修正（振り返りの「記録の一覧」と、試合中のスコアシートで共通に使う）
 import { h, toast, ask } from './dom.js';
 import { state, setGame } from './app.js';
+import { removeUnusedPlayers, playerUsed } from '../model.js';
 import { PLAY_TYPES, PLAY_LABELS, SHOT_TYPES, spotFits, replaceEvent, quarterLabel, insertEventAfter, onCourt, playerById, byNumber } from '../model.js';
 import { describe, pickShotSpot } from './game.js';
 
@@ -99,3 +100,17 @@ export async function addEventAfter(index, title = null) {
   toast(state.game.status === 'live' ? '記録を追加しました' : '記録を追加しました。スプレッドシートへもう一度送ってください');
 }
 
+
+// 出場のなかった相手選手（記録に一度も出てこない選手）をまとめて消すボタン。いなければ出さない
+export function removeUnusedOppButton(game) {
+  const unused = game.players.opp.filter(p => !playerUsed(game, p.id));
+  if (!unused.length) return null;
+  return h('button', { class: 'btn', onclick: async () => {
+    const nums = unused.map(p => '#' + p.number);
+    const list = nums.length > 12 ? nums.slice(0, 12).join(' ') + ` …ほか${nums.length - 12}人` : nums.join(' ');
+    if (!(await ask(`出場のなかった相手選手 ${unused.length}人を消しますか？（${list}）。記録に出てくる選手は残ります。`, { ok: `${unused.length}人を消す`, danger: true }))) return;
+    const r = removeUnusedPlayers(state.game, 'opp');
+    setGame(r.game);
+    toast(`出場のなかった相手選手 ${r.removed}人を消しました`);
+  } }, `出場のなかった相手選手を消す（${unused.length}人）`);
+}

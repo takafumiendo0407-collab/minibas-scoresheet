@@ -370,3 +370,11 @@ export function swapCourtInQuarter(game, team, q, a, b) {
   });
   return touch(game, events);
 }
+
+// 記録に一度も出てこない（出場していない）選手を、まとめて登録から外す（例：相手を 0-99 で100人入れてしまった）
+export function removeUnusedPlayers(game, team) {
+  const keep = game.players[team].filter(p => playerUsed(game, p.id));
+  const removed = game.players[team].length - keep.length;
+  if (!removed) return { game, removed: 0 };
+  return { game: { ...game, players: { ...game.players, [team]: keep }, sent: false, updatedAt: new Date().toISOString() }, removed };
+}

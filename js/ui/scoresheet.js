@@ -11,7 +11,7 @@ import { quarterLabel, currentQuarter, byNumber, PLAY_TYPES, PLAY_LABELS, SHOT_T
   swapUniform, addPlayer, removePlayer, playerUsed, replacePlayer,
   onCourt, changeLineup, changeSub, offCourtPlays, swapCourtInQuarter } from '../model.js';
 import { describe } from './game.js';
-import { FOUL_TYPES, addEventAfter, editSpot, changeType, setFoulType } from './eventedit.js';
+import { FOUL_TYPES, addEventAfter, editSpot, changeType, setFoulType, removeUnusedOppButton } from './eventedit.js';
 import {
   runningScore, quarterScores, score, participation, quarterParticipation, foulMarks, disqualifiedAfter,
   timeoutEvents, periodEnded,
@@ -396,7 +396,8 @@ const RECENT = 20;
 
 function editPanel(game) {
   const i = game.events.findIndex(e => e.id === selectedId);
-  if (i < 0) return h('div', { class: 'ev-panel empty' }, 'スコアシートの印（得点・背番号・ファウル・タイムアウト・出場時限）か、下の記録を押すと、ここで直せます。選手の名前・背番号の欄を押すと、出場選手を直せます（空いている行で足せます）。');
+  if (i < 0) return h('div', { class: 'ev-panel empty' }, 'スコアシートの印（得点・背番号・ファウル・タイムアウト・出場時限）か、下の記録を押すと、ここで直せます。選手の名前・背番号の欄を押すと、出場選手を直せます（空いている行で足せます）。',
+    removeUnusedOppButton(game) ? h('div', { class: 'ev-actions' }, removeUnusedOppButton(game)) : null);
   const e = game.events[i];
   const close = () => { selectedId = null; render(); };
   const del = async () => {
