@@ -1,6 +1,7 @@
 // Google スプレッドシート（Apps Script）への送信と、選手一覧の取得
 import { boxScore, quarterScores, score } from './stats.js';
 import { playerById, ZONE_LABELS, normNumber } from './model.js';
+import { portableGame, checkGame, deviceId } from './handoff.js';
 
 export function buildPayload(game, settings, roster = []) {
   const s = score(game);
@@ -36,6 +37,15 @@ export function buildPayload(game, settings, roster = []) {
     },
     players,
     events,
+    // 引き継ぎ用：試合を丸ごと（別の端末で続きから記録・分析できるように）
+    gameData: {
+      json: JSON.stringify(portableGame(game)),
+      rev: game.rev || 0,
+      device: game.device || deviceId(),
+      updatedAt: game.updatedAt || '',
+      status: game.status || '',
+      events: game.events.length,
+    },
     roster: roster.map(p => ({ id: p.id, name: p.name, number: p.number, ...(p.bib != null ? { bib: p.bib } : {}) })),
   };
 }
@@ -84,4 +94,18 @@ export async function fetchRoster(settings, fetchFn = globalThis.fetch) {
     if (p.bib !== '' && p.bib != null) r.bib = normNumber(p.bib) ?? Number(p.bib);
     return r;
   });
+}
+
+// シートに残っている試合の一覧（引き継ぎ用）
+export async function listSheetGames(settings, fetchFn = globalThis.fetch) {
+  const data = await post(settings, { secret: settings.secret, action: 'listGames', season: settings.season || '' }, fetchFn);
+  return data.games || [];
+}
+
+// シートから試合を丸ごと読む
+export async function fetchSheetGame(settings, id, fetchFn = globalThis.fetch) {
+  const data = await post(settings, { secret: settings.secret, action: 'getGame', season: settings.season || '', id }, fetchFn);
+  let game;
+  try { game = JSON.parse(data.json); } catch { throw new Error('シートの試合データを読めませんでした'); }
+  return checkGame(game);
 }

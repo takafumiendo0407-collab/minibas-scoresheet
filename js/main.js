@@ -9,6 +9,7 @@ import { renderShotFill } from './ui/shotfill.js';
 import { renderAnalysis } from './ui/analysis.js';
 import { renderSeason } from './ui/season.js';
 import { renderHelp } from './ui/help.js';
+import { renderHandoff } from './ui/handoff.js';
 
 registerScreen('home', renderHome);
 registerScreen('roster', renderRoster);
@@ -22,6 +23,7 @@ registerScreen('shotfill', renderShotFill);
 registerScreen('analysis', renderAnalysis);
 registerScreen('season', renderSeason);
 registerScreen('help', renderHelp);
+registerScreen('handoff', renderHandoff);
 
 mount(document.getElementById('app'));
 

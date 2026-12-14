@@ -1,5 +1,6 @@
 // 画面の切り替えと全体の状態
 import { createStore } from '../store.js';
+import { stamp, deviceId } from '../handoff.js';
 
 export const state = {
   store: createStore(),
@@ -38,7 +39,9 @@ export function showScreen(name, params = {}) {
 }
 
 // 試合を変更するときは必ずここを通す（1タップごとに端末へ保存）
+// 変更のたびに版（rev）を1つ上げ、この端末で変えたことを書く（引き継いだあと、どちらが新しいかを比べるため）
 export function setGame(game, { rerender = true } = {}) {
+  game = stamp(game, deviceId());
   state.game = game;
   const saved = state.store.saveGame(game);
   showSaveError(!saved);

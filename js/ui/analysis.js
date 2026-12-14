@@ -149,6 +149,8 @@ export function renderAnalysis(root) {
       h('button', { class: 'btn', onclick: () => showScreen('review') }, '振り返りに戻る'),
       h('h1', {}, `この試合の分析　${teamName} ${s.own} - ${s.opp} ${oppName}`),
       h('div', { class: 'spacer' }),
+      h('button', { class: 'btn primary', title: 'iPad では、印刷の画面の右上の共有ボタンから PDF を保存・送信できます', onclick: () => window.print() }, 'PDFで保存・印刷'),
+      h('div', { class: 'spacer' }),
       h('button', { class: 'btn', onclick: () => showScreen('help', { from: 'analysis', topic: 'terms' }) }, '用語の説明')),
     h('p', { class: 'muted' }, `${game.date}　${[game.tournament, game.venue].filter(Boolean).join('　')}`),
     h('section', { class: 'ana' }, h('h2', {}, '得点の流れ'), chart,

@@ -59,6 +59,7 @@ export function renderSeason(root) {
     h('button', { class: 'btn', onclick: () => showScreen('home') }, 'ホーム'),
     h('h1', {}, `シーズン集計　${teamName}　${settings.season || ''}`),
     h('div', { class: 'spacer' }),
+    sum.games ? h('button', { class: 'btn primary', title: 'iPad では、印刷の画面の右上の共有ボタンから PDF を保存・送信できます', onclick: () => window.print() }, 'PDFで保存・印刷') : null,
     h('button', { class: 'btn', onclick: () => showScreen('help', { from: 'season', topic: 'season' }) }, '使い方'));
   if (!sum.games) {
     root.append(header, h('p', { class: 'muted' }, 'まだ終わった試合がありません。試合を記録して「試合終了」を押すと、ここに集計されます。'));

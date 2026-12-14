@@ -2,14 +2,28 @@
 import { h, toast, ask } from './dom.js';
 import { state, setGame } from './app.js';
 import { removeUnusedPlayers, playerUsed } from '../model.js';
-import { PLAY_TYPES, PLAY_LABELS, SHOT_TYPES, spotFits, replaceEvent, quarterLabel, insertEventAfter, onCourt, playerById, byNumber } from '../model.js';
+import { PLAY_TYPES, PLAY_LABELS, SHOT_TYPES, spotFits, replaceEvent, removeEvent, quarterLabel, insertEventAfter, onCourt, playerById, byNumber } from '../model.js';
 import { describe, pickShotSpot } from './game.js';
+
+// 最後に直した記録（行が多くても、どこを直したかわかるように色を付ける。画面上だけ、保存しない）
+// kind：edit 直した／add 足した／del この下を消した
+export let touched = { id: null, kind: null };
+export function markTouched(id, kind = 'edit') { touched = { id, kind }; }
+export const TOUCHED_LABEL = { edit: '直した', add: '足した', del: 'この下を消した' };
+// 記録を消す（消した場所がわかるように、1つ前の記録に印を付ける）
+export async function deleteEvent(e) {
+  if (!(await ask('この記録を削除しますか？', { ok: '削除', danger: true }))) return;
+  const i = state.game.events.findIndex(x => x.id === e.id);
+  markTouched(state.game.events[i - 1]?.id ?? null, 'del');
+  setGame(removeEvent(state.game, e.id));
+}
 
 // ファウルの種類（スコアシートに書く記号）
 export const FOUL_TYPES = [['P', 'P（パーソナル）'], ['O', 'P（オフェンス・チャージング）'], ['T', 'T（テクニカル）'], ['U', 'U（アンスポーツマンライク）'], ['D', 'D（ディスクォリファイング）']];
 
 // ファウルの種類を変える。オフェンスファウルにしたときは、ターンオーバーも記録するか聞く
 export async function setFoulType(e, foulType) {
+  markTouched(e.id);
   let g = replaceEvent(state.game, e.id, { foulType });
   if (foulType === 'O') {
     const i = g.events.findIndex(x => x.id === e.id);
@@ -29,11 +43,13 @@ export async function editSpot(e) {
   const p = playerById(state.game, e.playerId);
   const spot = await pickShotSpot(`${e.team === 'own' ? '自' : '相'} #${p?.number} ${PLAY_LABELS[e.type]}`, e.type, { current: e, noneLabel: '位置を消す' });
   if (spot == null) return;
+  markTouched(e.id);
   setGame(replaceEvent(state.game, e.id, { zone: spot.zone || null, x: spot.x ?? null, y: spot.y ?? null }));
 }
 
 // 種類を2P⇔3Pに変えて、いまの位置が合わなくなったら、位置を消して知らせる
 export function changeType(e, type) {
+  markTouched(e.id);
   const patch = { type };
   if (SHOT_TYPES.includes(type) && e.x != null && !spotFits(type, e.x, e.y)) {
     Object.assign(patch, { zone: null, x: null, y: null });
@@ -96,7 +112,9 @@ export async function addEventAfter(index, title = null) {
     if (!spot) return;
     ev = { ...ev, ...spot };
   }
-  setGame(insertEventAfter(state.game, anchor.id, ev));
+  const g = insertEventAfter(state.game, anchor.id, ev);
+  markTouched(g.events[g.events.findIndex(x => x.id === anchor.id) + 1].id, 'add');
+  setGame(g);
   toast(state.game.status === 'live' ? '記録を追加しました' : '記録を追加しました。スプレッドシートへもう一度送ってください');
 }
 

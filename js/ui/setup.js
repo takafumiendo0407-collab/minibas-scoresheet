@@ -43,7 +43,8 @@ export function renderHome(root) {
             `続きから（${current.date} vs ${current.opponent || '相手'}${current.teamId && current.teamId !== store.getTeam().id ? '・' + (store.getTeams().find(t => t.id === current.teamId)?.name || '別チーム') : ''}）`)
         : null,
       h('button', { class: 'btn big', onclick: () => showScreen('newGame') }, '新しい試合'),
-      games.some(g => g.status === 'final') ? h('button', { class: 'btn big', onclick: () => showScreen('season') }, 'シーズン集計') : null),
+      games.some(g => g.status === 'final') ? h('button', { class: 'btn big', onclick: () => showScreen('season') }, 'シーズン集計') : null,
+      h('button', { class: 'btn big', onclick: () => showScreen('handoff') }, '引き継ぎ・読み込み')),
     h('h2', {}, '試合一覧'),
     games.length === 0 ? h('p', { class: 'muted' }, 'まだ試合がありません。') :
       h('table', { class: 'list' },

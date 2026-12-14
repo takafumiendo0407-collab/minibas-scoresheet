@@ -4,6 +4,7 @@ import { state, showScreen, setGame } from './app.js';
 import { addEvent, undo, onCourt, currentQuarter, quarterLabel, playerById, PLAY_LABELS, SHOT_TYPES, ZONE_LABELS, replaceEvent, zoneOf, spotFits, spotHint, clockNow, byNumber } from '../model.js';
 import { score, teamFouls, timeouts, boxScore, shotChart } from '../stats.js';
 import { courtSvg, spotFromClick, zonePanel, heatPanel } from './court.js';
+import { openHandoffMenu } from './handoff.js';
 
 // 記録の版：detail（詳細版：シュートの場所をコート図で入れる。相手も入れるかは「位置：」で選ぶ）、simple（簡易版：場所は入れない）
 // mini（ミニコート）：記録はすぐ確定し、余裕があれば記録画面のミニコートを押して直前のシュートに位置を付ける
@@ -268,6 +269,7 @@ export function renderGame(root) {
       } }, SHOT_TEAMS.map(([v, label]) => h('option', { value: v, selected: v === shotTeams }, label))) : null,
       hasPlaced ? h('button', { class: 'btn', onclick: () => openHeatmap(game, q) }, 'シュート図') : null,
       h('button', { class: 'btn', onclick: () => { selected = null; showScreen('scoresheet', { from: 'game' }); } }, 'スコアシート'),
+      h('button', { class: 'btn', title: '別の端末に引き継ぐ（充電切れ・持ち主が帰るとき）', onclick: () => openHandoffMenu(game) }, '引き継ぎ'),
       h('button', { class: 'btn', title: '使い方', onclick: () => { selected = null; showScreen('help', { from: 'game', topic: 'plays' }); } }, '？'),
       h('button', { class: 'btn undo', onclick: doUndo, disabled: !game.events.length }, '↶ 取り消し')),
     h('div', { class: 'game-grid' },

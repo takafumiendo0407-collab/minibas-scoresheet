@@ -462,3 +462,40 @@ table.events .spot-btn.empty { color: #9ca3af; border-style: dashed; }
 .heat-team .chip.on { background: #2563eb; color: #fff; border-color: #2563eb; }
 .heat-team .chip:disabled { opacity: .4; cursor: default; }
 .shot-team { display: inline-flex; gap: 6px; margin: 0 10px 8px 0; }
+
+/* 記録の一覧：いま操作している行（指で触れている・選んでいる行）と、最後に直した行 */
+table.events tbody tr:focus-within td { background: #e0ecff; }
+table.events tbody tr.touched td { background: #fff4c2; }
+table.events tbody tr.touched.add td { background: #dcfce7; }
+table.events tbody tr.touched.del td { background: #fff; border-bottom: 3px solid #dc2626; }
+table.events tbody tr.touched td:first-child { box-shadow: inset 5px 0 0 #f59e0b; }
+table.events tbody tr.touched.add td:first-child { box-shadow: inset 5px 0 0 #16a34a; }
+table.events tbody tr.touched.del td:first-child { box-shadow: inset 5px 0 0 #dc2626; }
+.touched-tag { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 700; color: #fff; background: #f59e0b; }
+.touched-tag.add { background: #16a34a; }
+.touched-tag.del { background: #dc2626; }
+.ev-row.touched { background: #fff4c2; }
+.ev-row.touched.add { background: #dcfce7; }
+
+/* 引き継ぎ */
+.handoff-modal { width: min(620px, 94vw); }
+.handoff-choices { display: grid; gap: 10px; margin: 14px 0; }
+.file-label { position: relative; overflow: hidden; display: inline-flex; align-items: center; }
+.file-label .file-input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.print-only { display: none; }
+
+/* 分析・シーズン集計・振り返りを PDF に（iPad は印刷の画面の共有ボタンから PDF を保存・送信） */
+@media print {
+  .screen-analysis .btn, .screen-season .btn, .screen-review .btn,
+  .screen-analysis select, .screen-season .heat-filters select:not(:first-child),
+  .screen-review .notice, .screen-review table.events, .screen-review .shot-team { display: none !important; }
+  .screen-analysis .topbar, .screen-season .topbar, .screen-review .topbar { position: static; box-shadow: none; border: none; padding: 0 0 6px; }
+  .print-only { display: inline; }
+  section.ana, .shot-section, table.stats, .shot-pair, .flow-chart { break-inside: avoid; page-break-inside: avoid; }
+  section.ana { margin-bottom: 8mm; }
+  table.stats, table.ana-table { font-size: 10px; }
+  table.stats th, table.stats td { padding: 2px 4px; }
+  .shot-pair { display: flex; gap: 6mm; }
+  .shot-pair > * { width: 48%; }
+  .flow-chart svg { width: 100%; height: auto; }
+}

@@ -5,8 +5,9 @@ import { PLAY_TYPES, PLAY_LABELS, SHOT_TYPES, SHOT_ZONES, ZONE_LABELS, spotFits,
 import { boxScore, quarterScores, score, pct, shotChart } from '../stats.js';
 import { courtSvg, heatPanel } from './court.js';
 import { sendGame } from '../sync.js';
+import { exportGameFile } from './handoff.js';
 import { describe, pickShotSpot } from './game.js';
-import { FOUL_TYPES, addEventAfter, editSpot, changeType, setFoulType, removeUnusedOppButton } from './eventedit.js';
+import { FOUL_TYPES, addEventAfter, editSpot, changeType, setFoulType, removeUnusedOppButton , touched, markTouched, TOUCHED_LABEL, deleteEvent } from './eventedit.js';
 
 
 export function statsTable(game, team) {
@@ -94,17 +95,21 @@ function eventEditor(game) {
   return h('table', { class: 'events' },
     h('thead', {}, h('tr', {}, h('th', {}, '順'), h('th', {}, 'Q'), h('th', {}, '内容'), h('th', {}, '選手'), h('th', {}, '種類'), h('th', {}), h('th', {}))),
     h('tbody', {}, game.events.map((e, i) => {
+      // 最後に直した行は色を付け、何をしたかを添える
+      const mark = touched.id === e.id ? touched.kind : null;
+      const tag = mark ? h('span', { class: 'touched-tag ' + mark }, TOUCHED_LABEL[mark]) : null;
+      const cls = cl => [cl, mark ? 'touched ' + mark : ''].filter(Boolean).join(' ') || null;
       if (!editable(e)) {
-        return h('tr', { class: 'sys' }, h('td', {}, i + 1), h('td', {}, quarterLabel(e.q)), h('td', { colspan: 3 }, describe(game, e)),
+        return h('tr', { class: cls('sys') }, h('td', {}, i + 1), h('td', {}, quarterLabel(e.q)), h('td', { colspan: 3 }, describe(game, e), tag),
           h('td', {}, e.type === 'SUB' || e.type === 'TIMEOUT' || e.type === 'PT'
-            ? h('button', { class: 'btn small danger', onclick: async () => { if (await ask('この記録を削除しますか？', { ok: '削除', danger: true })) setGame(removeEvent(state.game, e.id)); } }, '削除')
+            ? h('button', { class: 'btn small danger', onclick: () => deleteEvent(e) }, '削除')
             : null),
           h('td', {}, addBtn(i)));
       }
       const players = [...game.players[e.team]].sort(byNumber);
-      return h('tr', {},
-        h('td', {}, i + 1), h('td', {}, quarterLabel(e.q)), h('td', {}, describe(game, e)),
-        h('td', {}, h('select', { onchange: ev => setGame(replaceEvent(state.game, e.id, { playerId: ev.target.value })) },
+      return h('tr', { class: cls('') },
+        h('td', {}, i + 1), h('td', {}, quarterLabel(e.q)), h('td', {}, describe(game, e), tag),
+        h('td', {}, h('select', { onchange: ev => { markTouched(e.id); setGame(replaceEvent(state.game, e.id, { playerId: ev.target.value })); } },
           players.map(p => h('option', { value: p.id, selected: p.id === e.playerId }, `${e.team === 'own' ? '自' : '相'} #${p.number}`)))),
         h('td', {}, h('select', { onchange: ev => changeType(e, ev.target.value) },
           PLAY_TYPES.map(t => h('option', { value: t, selected: t === e.type }, PLAY_LABELS[t]))),
@@ -114,7 +119,7 @@ function eventEditor(game) {
             : null,
           e.type === 'PF' ? h('select', { class: 'foul-type', onchange: ev => setFoulType(e, ev.target.value) },
             FOUL_TYPES.map(([v, label]) => h('option', { value: v, selected: v === (e.foulType || 'P') }, label))) : null),
-        h('td', {}, h('button', { class: 'btn small danger', onclick: async () => { if (await ask('この記録を削除しますか？', { ok: '削除', danger: true })) setGame(removeEvent(state.game, e.id)); } }, '削除')),
+        h('td', {}, h('button', { class: 'btn small danger', onclick: () => deleteEvent(e) }, '削除')),
         h('td', {}, addBtn(i)));
     })));
 }
@@ -157,6 +162,8 @@ export function renderReview(root) {
     h('div', { class: 'row-actions' },
       h('button', { class: 'btn', onclick: () => showScreen('review', { showEvents: !showEvents }) }, showEvents ? '記録の一覧を閉じる' : '記録の一覧（修正・削除）'),
       removeUnusedOppButton(game),
+      h('button', { class: 'btn', title: '試合を丸ごとファイルにして、ほかの端末へ渡す', onclick: () => exportGameFile(state.game) }, 'ファイルに書き出す'),
+      h('button', { class: 'btn', onclick: () => window.print() }, 'PDFで保存・印刷'),
       game.status === 'final' ? h('button', { class: 'btn', onclick: async () => {
         if (!(await ask('試合終了を取り消して、入力画面に戻りますか？', { ok: '入力画面に戻る' }))) return;
         let g = { ...game, status: 'live' };

@@ -11,7 +11,7 @@ import { quarterLabel, currentQuarter, byNumber, PLAY_TYPES, PLAY_LABELS, SHOT_T
   swapUniform, addPlayer, removePlayer, playerUsed, replacePlayer,
   onCourt, changeLineup, changeSub, offCourtPlays, swapCourtInQuarter } from '../model.js';
 import { describe } from './game.js';
-import { FOUL_TYPES, addEventAfter, editSpot, changeType, setFoulType, removeUnusedOppButton } from './eventedit.js';
+import { FOUL_TYPES, addEventAfter, editSpot, changeType, setFoulType, removeUnusedOppButton , touched } from './eventedit.js';
 import {
   runningScore, quarterScores, score, participation, quarterParticipation, foulMarks, disqualifiedAfter,
   timeoutEvents, periodEnded,
@@ -633,7 +633,7 @@ function liveSide(game, S) {
     h('div', { class: 'ev-recent' },
       h('div', { class: 'muted small ev-recent-h' }, `最近の記録（新しい順・${list.length}件）`),
       list.map(({ e }) => h('button', {
-        class: 'ev-row' + (e.id === selectedId ? ' sel' : '') + (e.type === 'LINEUP' || e.type === 'QEND' ? ' sys' : ''),
+        class: 'ev-row' + (e.id === selectedId ? ' sel' : '') + (touched.id === e.id ? ' touched ' + touched.kind : '') + (e.type === 'LINEUP' || e.type === 'QEND' ? ' sys' : ''),
         onclick: () => { selectedId = e.id; selectedPlayer = null; render(); focusMark(); },
       }, h('span', { class: 'ev-q' }, quarterLabel(e.q)), describe(game, e)))));
 }
