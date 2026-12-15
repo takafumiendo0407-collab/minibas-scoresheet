@@ -1,6 +1,7 @@
 // シーズン集計の画面（ホームの「シーズン集計」から開く。いまのチーム・シーズンの終わった試合が対象）
 import { h } from './dom.js';
 import { state, showScreen, openGame } from './app.js';
+import { openExportMenu, safeName } from './export.js';
 import { seasonSummary, seasonPlayers, playerTrend, TREND_METRICS, gameResults, winLossFactors, seasonShotChart } from '../season.js';
 import { zonePanel, heatPanel } from './court.js';
 import { byNumber } from '../model.js';
@@ -59,7 +60,9 @@ export function renderSeason(root) {
     h('button', { class: 'btn', onclick: () => showScreen('home') }, 'ホーム'),
     h('h1', {}, `シーズン集計　${teamName}　${settings.season || ''}`),
     h('div', { class: 'spacer' }),
-    sum.games ? h('button', { class: 'btn primary', title: 'iPad では、印刷の画面の右上の共有ボタンから PDF を保存・送信できます', onclick: () => window.print() }, 'PDFで保存・印刷') : null,
+    sum.games ? h('button', { class: 'btn primary', onclick: () => openExportMenu({
+      title: 'シーズン集計を PDF に', pdfName: `シーズン集計_${safeName(settings.season)}_${new Date().toISOString().slice(0, 10)}.pdf`,
+      getEl: () => document.getElementById('app'), breakSelector: 'section.ana' }) }, 'PDF・ドライブ') : null,
     h('button', { class: 'btn', onclick: () => showScreen('help', { from: 'season', topic: 'season' }) }, '使い方'));
   if (!sum.games) {
     root.append(header, h('p', { class: 'muted' }, 'まだ終わった試合がありません。試合を記録して「試合終了」を押すと、ここに集計されます。'));

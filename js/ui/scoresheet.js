@@ -7,6 +7,7 @@
 //   ファウル：記号（P/T/U/D）の右下にフリースローの本数。第2Q後に使った枠と未使用の枠の間に太線。試合後は未使用の枠に横線。
 import { h, ask, toast, promptText } from './dom.js';
 import { state, showScreen, setGame, render } from './app.js';
+import { openExportMenu, safeName } from './export.js';
 import { quarterLabel, currentQuarter, byNumber, PLAY_TYPES, PLAY_LABELS, SHOT_TYPES, ZONE_LABELS, replaceEvent, removeEvent,
   swapUniform, addPlayer, removePlayer, playerUsed, replacePlayer,
   onCourt, changeLineup, changeSub, offCourtPlays, swapCourtInQuarter } from '../model.js';
@@ -146,6 +147,31 @@ function drawEndLines(sheet) {
     }
     if (svg.childNodes.length) block.append(svg);
   }
+}
+
+// 印刷用の写し：画面と同じ形（幅780px）のまま、SVG の中に入れて紙の幅に合わせて縮める。
+// そのまま印刷すると、紙の幅（iPad では画面より狭い）に押しつぶされて列が細くなり、ランニングスコアの線もずれるため
+export function printCopy(sheet) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const w = Math.ceil(sheet.offsetWidth), ht = Math.ceil(sheet.offsetHeight);
+  if (!w || !ht) return null;
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'print-sheet');
+  svg.setAttribute('viewBox', `0 0 ${w} ${ht}`);
+  svg.setAttribute('preserveAspectRatio', 'xMidYMin meet');
+  const fo = document.createElementNS(NS, 'foreignObject');
+  fo.setAttribute('x', '0');
+  fo.setAttribute('y', '0');
+  fo.setAttribute('width', String(w));
+  fo.setAttribute('height', String(ht));
+  const clone = sheet.cloneNode(true);
+  clone.classList.remove('editable');
+  clone.querySelectorAll('.ev-hit').forEach(el => el.classList.remove('ev-hit'));
+  clone.style.width = w + 'px';
+  clone.style.margin = '0';
+  fo.append(clone);
+  svg.append(fo);
+  return svg;
 }
 
 const winnerOf = (game, S) => {
@@ -679,7 +705,9 @@ export function renderScoresheet(root, params = {}) {
       game.status === 'live' ? h('b', { class: 'ss-live' }, `試合中：${quarterLabel(currentQuarter(game))}の途中まで`) : null,
       h('div', { class: 'spacer' }),
       h('button', { class: 'btn', onclick: () => swapColors(game, S.A.team === 'own' ? S.A.name : S.B.name) }, '濃淡を入れ替え'),
-      h('button', { class: 'btn primary', onclick: () => window.print() }, '印刷 / PDF')));
+      h('button', { class: 'btn primary', onclick: () => openExportMenu({
+        title: 'スコアシートを PDF に', pdfName: `${game.date}_${safeName(game.opponent || '相手')}_スコアシート${format === 'mini' ? '' : '（一般）'}.pdf`,
+        getEl: () => document.querySelector('.screen-scoresheet > .os-sheet, .ss-main > .os-sheet') }) }, 'PDF・ドライブ')));
   const sheet = format === 'mini' ? miniSheet(game, S) : generalSheet(game, S);
   if (game.status === 'live') {
     if (selectedId && !game.events.some(e => e.id === selectedId)) selectedId = null;
@@ -710,4 +738,6 @@ export function renderScoresheet(root, params = {}) {
     root.append(sheet);
   }
   drawEndLines(root);
+  const copy = printCopy(sheet);
+  if (copy) root.append(copy);
 }

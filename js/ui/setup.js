@@ -199,6 +199,8 @@ export function renderSettings(root) {
       field('チーム名', 'teamName', { type: 'text' }),
       field('送信先 URL（Google Apps Script のウェブアプリ URL）', 'endpoint', { type: 'url', placeholder: 'https://script.google.com/macros/s/…/exec' }),
       field('合言葉', 'secret', { type: 'text', autocomplete: 'off' }),
+      field('保存先の Google ドライブのフォルダ（URL。スコアシートや分析の PDF を入れます）', 'driveFolder', { type: 'url', placeholder: 'https://drive.google.com/drive/folders/…' }),
+      h('p', { class: 'muted small' }, 'スプレッドシートの持ち主が書き込めるフォルダにしてください。ドライブでフォルダを開いたときのアドレスをそのまま貼ります。'),
       h('label', { class: 'field' }, h('span', {}, 'いまのシーズンの名前（スプレッドシートのシート名にも使います）'),
         h('input', { type: 'text', value: seasonName, oninput: e => { seasonName = e.target.value.trim(); } })),
       h('button', { class: 'btn primary', onclick: save }, '保存')),

@@ -1,6 +1,7 @@
 // 1試合の分析の画面（振り返り画面の「この試合の分析」から開く）
 import { h } from './dom.js';
 import { state, showScreen } from './app.js';
+import { openExportMenu, safeName } from './export.js';
 import { quarterLabel } from '../model.js';
 import { score } from '../stats.js';
 import { scoreFlow, findRuns, fourFactors, efficiency, lineups, quarterTeamStats } from '../analysis.js';
@@ -149,7 +150,9 @@ export function renderAnalysis(root) {
       h('button', { class: 'btn', onclick: () => showScreen('review') }, '振り返りに戻る'),
       h('h1', {}, `この試合の分析　${teamName} ${s.own} - ${s.opp} ${oppName}`),
       h('div', { class: 'spacer' }),
-      h('button', { class: 'btn primary', title: 'iPad では、印刷の画面の右上の共有ボタンから PDF を保存・送信できます', onclick: () => window.print() }, 'PDFで保存・印刷'),
+      h('button', { class: 'btn primary', onclick: () => openExportMenu({
+        title: 'この試合の分析を PDF に', pdfName: `${game.date}_${safeName(oppName)}_分析.pdf`,
+        getEl: () => document.getElementById('app'), breakSelector: 'section.ana' }) }, 'PDF・ドライブ'),
       h('div', { class: 'spacer' }),
       h('button', { class: 'btn', onclick: () => showScreen('help', { from: 'analysis', topic: 'terms' }) }, '用語の説明')),
     h('p', { class: 'muted' }, `${game.date}　${[game.tournament, game.venue].filter(Boolean).join('　')}`),

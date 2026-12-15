@@ -109,3 +109,9 @@ export async function fetchSheetGame(settings, id, fetchFn = globalThis.fetch) {
   try { game = JSON.parse(data.json); } catch { throw new Error('シートの試合データを読めませんでした'); }
   return checkGame(game);
 }
+
+// PDF を Google ドライブの保存先フォルダに入れる（シーズンごとのフォルダに分ける）
+export async function savePdfToDrive(settings, { name, data }, fetchFn = globalThis.fetch) {
+  if (!settings.driveFolder) throw new Error('設定で、保存先の Google ドライブのフォルダを入れてください');
+  return post(settings, { secret: settings.secret, action: 'savePdf', season: settings.season || '', folder: settings.driveFolder, name, data }, fetchFn);
+}
