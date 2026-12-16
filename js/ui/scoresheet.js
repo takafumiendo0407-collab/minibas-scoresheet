@@ -7,7 +7,7 @@
 //   ファウル：記号（P/T/U/D）の右下にフリースローの本数。第2Q後に使った枠と未使用の枠の間に太線。試合後は未使用の枠に横線。
 import { h, ask, toast, promptText } from './dom.js';
 import { state, showScreen, setGame, render } from './app.js';
-import { openExportMenu, safeName } from './export.js';
+import { openGameExport } from './export.js';
 import { quarterLabel, currentQuarter, byNumber, PLAY_TYPES, PLAY_LABELS, SHOT_TYPES, ZONE_LABELS, replaceEvent, removeEvent,
   swapUniform, addPlayer, removePlayer, playerUsed, replacePlayer,
   onCourt, changeLineup, changeSub, offCourtPlays, swapCourtInQuarter } from '../model.js';
@@ -705,9 +705,7 @@ export function renderScoresheet(root, params = {}) {
       game.status === 'live' ? h('b', { class: 'ss-live' }, `試合中：${quarterLabel(currentQuarter(game))}の途中まで`) : null,
       h('div', { class: 'spacer' }),
       h('button', { class: 'btn', onclick: () => swapColors(game, S.A.team === 'own' ? S.A.name : S.B.name) }, '濃淡を入れ替え'),
-      h('button', { class: 'btn primary', onclick: () => openExportMenu({
-        title: 'スコアシートを PDF に', pdfName: `${game.date}_${safeName(game.opponent || '相手')}_スコアシート${format === 'mini' ? '' : '（一般）'}.pdf`,
-        getEl: () => document.querySelector('.screen-scoresheet > .os-sheet, .ss-main > .os-sheet') }) }, 'PDF・ドライブ')));
+      h('button', { class: 'btn primary', onclick: () => openGameExport(game, 'scoresheet') }, 'PDF・ドライブ')));
   const sheet = format === 'mini' ? miniSheet(game, S) : generalSheet(game, S);
   if (game.status === 'live') {
     if (selectedId && !game.events.some(e => e.id === selectedId)) selectedId = null;

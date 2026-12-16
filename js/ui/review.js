@@ -1,7 +1,7 @@
 // 試合後の振り返り画面と記録の修正
 import { h, toast, ask } from './dom.js';
 import { state, showScreen, setGame } from './app.js';
-import { openExportMenu, safeName } from './export.js';
+import { openGameExport } from './export.js';
 import { PLAY_TYPES, PLAY_LABELS, SHOT_TYPES, SHOT_ZONES, ZONE_LABELS, spotFits, removeEvent, replaceEvent, undo, quarterLabel, placeShots, hasSpot, nextUnplacedShot, insertEventAfter, onCourt, playerById, byNumber } from '../model.js';
 import { boxScore, quarterScores, score, pct, shotChart } from '../stats.js';
 import { courtSvg, heatPanel } from './court.js';
@@ -151,7 +151,7 @@ export function renderReview(root) {
       h('button', { class: 'btn', onclick: () => showScreen('help', { from: 'review', topic: 'review' }) }, '使い方'),
       h('button', { class: 'btn', onclick: () => showScreen('scoresheet') }, 'スコアシート'),
       sendBtn),
-    !game.sent && game.status === 'final' ? h('div', { class: 'notice warn' }, 'まだスプレッドシートに送っていません。') : null,
+    !game.sent && game.status === 'final' ? h('div', { class: 'notice warn no-pdf' }, 'まだスプレッドシートに送っていません。') : null,
     h('p', { class: 'muted' }, [game.tournament, game.venue].filter(Boolean).join('　')),
     quarterTable(game, teamName),
     h('h2', {}, teamName), statsTable(game, 'own'),
@@ -164,9 +164,7 @@ export function renderReview(root) {
       h('button', { class: 'btn', onclick: () => showScreen('review', { showEvents: !showEvents }) }, showEvents ? '記録の一覧を閉じる' : '記録の一覧（修正・削除）'),
       removeUnusedOppButton(game),
       h('button', { class: 'btn', title: '試合を丸ごとファイルにして、ほかの端末へ渡す', onclick: () => exportGameFile(state.game) }, 'ファイルに書き出す'),
-      h('button', { class: 'btn', onclick: () => openExportMenu({
-        title: '振り返り（個人成績）を PDF に', pdfName: `${game.date}_${safeName(game.opponent || '相手')}_個人成績.pdf`,
-        getEl: () => document.getElementById('app'), breakSelector: 'h2, .shot-section, .row-actions' }) }, 'PDF・ドライブ'),
+      h('button', { class: 'btn', onclick: () => openGameExport(game, 'review') }, 'PDF・ドライブ'),
       game.status === 'final' ? h('button', { class: 'btn', onclick: async () => {
         if (!(await ask('試合終了を取り消して、入力画面に戻りますか？', { ok: '入力画面に戻る' }))) return;
         let g = { ...game, status: 'live' };

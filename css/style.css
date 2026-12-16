@@ -510,3 +510,7 @@ table.events tbody tr.touched.del td:first-child { box-shadow: inset 5px 0 0 #dc
 }
 .export-modal { width: min(620px, 94vw); }
 .export-status { min-height: 1.4em; color: var(--navy); font-weight: bold; }
+.export-parts { border: 1px solid #d6dce5; border-radius: 10px; padding: 8px 12px; margin: 6px 0 10px; }
+.export-parts p { margin: 0 0 4px; }
+.export-part { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 1.05rem; }
+.export-part input { width: 24px; height: 24px; }
